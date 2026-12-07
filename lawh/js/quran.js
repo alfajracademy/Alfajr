@@ -15,6 +15,11 @@ window.Lawh = window.Lawh || {};
     'https://cdn.jsdelivr.net/gh/SakinaDevGroup/mushaf-madani-cdn@main/light/',
     'https://raw.githubusercontent.com/SakinaDevGroup/mushaf-madani-cdn/main/light/'
   ];
+  /* أسماء السور بتيجي بعلامات تجويد مش موجودة في خط العناوين — بنشيلها */
+  function cleanName(name) {
+    return String(name || '').replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u08D3-\u08FF\u0640]/g, '');
+  }
+
   var PAGE_ASPECT = 2160 / 1080; // الصفحة ورقة ١:٢
 
   var surahs = null;
@@ -44,6 +49,7 @@ window.Lawh = window.Lawh || {};
 
   var Quran = {
     PAGE_ASPECT: PAGE_ASPECT,
+    cleanName: cleanName,
     PAGE_COUNT: 604,
 
     /* ---------- السور ---------- */

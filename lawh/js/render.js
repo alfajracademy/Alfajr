@@ -94,6 +94,15 @@ window.Lawh = window.Lawh || {};
     return lines.length ? lines : [''];
   }
 
+  /* مساحة تحت البلوك لزرار التشغيل */
+  function playFont(o) {
+    return Math.max(13, Math.min(19, Math.round((o.w || 300) * 0.034)));
+  }
+  function playSpace(o) {
+    var fs = playFont(o);
+    return Math.max(34, fs * 2.5) + Math.max(8, fs * 0.55) * 2;
+  }
+
   function ayahMetrics(obj) {
     var m = obj._m;
     if (m && m.text === obj.text && m.size === obj.size && m.w === obj.w) return m;
@@ -105,7 +114,7 @@ window.Lawh = window.Lawh || {};
     m = {
       text: obj.text, size: obj.size, w: obj.w,
       pad: pad, lines: lines, lh: lh,
-      h: lines.length * lh + pad * 2 + Math.round(obj.size * 1.1)
+      h: lines.length * lh + pad * 2 + Math.round(obj.size * 1.1) + playSpace(obj)
     };
     obj._m = m;
     return m;
@@ -188,7 +197,9 @@ window.Lawh = window.Lawh || {};
     // المرجع
     ctx.font = '500 ' + Math.max(11, Math.round(o.size * 0.42)) + 'px ' + FONT_UI;
     ctx.fillStyle = '#6b7a72';
-    ctx.fillText(o.surahName ? o.surahName.replace(/سُورَةُ\s*/, 'سورة ') + ' • ' + o.numberInSurah : '', cx,
+    var refName = o.surahName ? o.surahName.replace(/سُورَةُ\s*/, 'سورة ') : '';
+    if (L.Quran && L.Quran.cleanName) refName = L.Quran.cleanName(refName);
+    ctx.fillText(refName ? refName + ' • ' + o.numberInSurah : '', cx,
       y + m.h - m.pad * 0.55);
     ctx.restore();
   }
@@ -244,7 +255,7 @@ window.Lawh = window.Lawh || {};
     });
     var m = {
       pad: pad, headH: headH, lh: lh, lines: lines, size: size,
-      h: headH + lines.length * lh + pad * 2
+      h: headH + lines.length * lh + pad * 2 + playSpace(o)
     };
     o._m = m;
     o._mk = key;
@@ -278,7 +289,76 @@ window.Lawh = window.Lawh || {};
 
   /* ارتفاع بلوك الصفحة = نسبة الصفحة الحقيقية + هامش موحّد */
   function pageHeight(o) {
-    return o.w * (pageRatio(o) * (1 - PAGE_PAD * 2) + PAGE_PAD * 2);
+    return o.w * (pageRatio(o) * (1 - PAGE_PAD * 2) + PAGE_PAD * 2) + playSpace(o);
+  }
+
+  /* ---------- زرار التشغيل/الإيقاف اللي على البلوك ---------- */
+  function playState(o) {
+    return (L.Play && L.Play.stateOf) ? L.Play.stateOf(o) : 'idle';
+  }
+
+  function playButtonBox(o) {
+    if (!o || (o.type !== 'quran' && o.type !== 'ayah')) return null;
+    var b = bounds(o);
+    var ctx = bctx || document.createElement('canvas').getContext('2d');
+    var fs = playFont(o);
+    var st = playState(o);
+    var label = st === 'playing' ? 'إيقاف' : (st === 'loading' ? 'تجهيز' : 'تلاوة');
+    ctx.save();
+    ctx.font = '700 ' + fs + 'px ' + "'Reem Kufi', " + FONT_UI;
+    var tw = ctx.measureText(label).width;
+    ctx.restore();
+    var r = fs * 0.82;
+    var padX = fs * 0.75;
+    var h = Math.max(34, fs * 2.5);
+    var w = padX * 2 + r * 2 + fs * 0.5 + tw;
+    var m = Math.max(8, fs * 0.55);
+    return {
+      x: b.x + m, y: b.y + b.h - h - m, w: w, h: h,
+      r: r, fs: fs, label: label, state: st
+    };
+  }
+
+  function drawPlayButton(ctx, o) {
+    var bb = playButtonBox(o);
+    if (!bb) return;
+    var playing = bb.state === 'playing';
+    var cx = bb.x + bb.h / 2, cy = bb.y + bb.h / 2;
+    ctx.save();
+    ctx.shadowColor = 'rgba(4,22,15,0.28)';
+    ctx.shadowBlur = 7;
+    roundRect(ctx, bb.x, bb.y, bb.w, bb.h, bb.h / 2);
+    ctx.fillStyle = playing ? '#c99a3b' : '#0b4a33';
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = 'rgba(248,243,231,0.92)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, bb.x, bb.y, bb.w, bb.h, bb.h / 2);
+    ctx.stroke();
+    // الأيقونة
+    ctx.fillStyle = '#f8f3e7';
+    if (playing) {
+      var bw = bb.r * 0.62, bh = bb.r * 1.75;
+      roundRect(ctx, cx - bw - bb.r * 0.22, cy - bh / 2, bw, bh, 1.5);
+      ctx.fill();
+      roundRect(ctx, cx + bb.r * 0.22, cy - bh / 2, bw, bh, 1.5);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(cx - bb.r * 0.55, cy - bb.r * 0.85);
+      ctx.lineTo(cx + bb.r * 0.85, cy);
+      ctx.lineTo(cx - bb.r * 0.55, cy + bb.r * 0.85);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // النص
+    ctx.font = '700 ' + bb.fs + 'px ' + "'Reem Kufi', " + FONT_UI;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.direction = 'rtl';
+    ctx.fillText(bb.label, bb.x + bb.w - bb.fs * 0.75, cy + 1);
+    ctx.restore();
   }
 
   function drawQuran(ctx, o) {
@@ -309,7 +389,7 @@ window.Lawh = window.Lawh || {};
           h = pageHeight(pending);
         }
         var mpad = Math.round(o.w * PAGE_PAD);
-        var s2 = Math.min((o.w - mpad * 2) / box.w, (h - mpad * 2) / box.h);
+        var s2 = Math.min((o.w - mpad * 2) / box.w, (h - mpad * 2 - playSpace(o)) / box.h);
         var dw = box.w * s2, dh = box.h * s2;
         ctx.save();
         roundRect(ctx, o.x, o.y, o.w, h, 6);
@@ -564,7 +644,10 @@ window.Lawh = window.Lawh || {};
       bctx.clearRect(0, 0, board.width, board.height);
       bctx.setTransform(dpr * v.scale, 0, 0, dpr * v.scale, dpr * v.tx, dpr * v.ty);
       var objs = L.State.objects();
-      for (var i = 0; i < objs.length; i++) drawObject(bctx, objs[i], Render.redraw);
+      for (var i = 0; i < objs.length; i++) {
+        drawObject(bctx, objs[i], Render.redraw);
+        if (objs[i].type === 'quran' || objs[i].type === 'ayah') drawPlayButton(bctx, objs[i]);
+      }
       Render._drawing = false;
       if (Render._dirty) { Render._dirty = false; Render.redraw(); }
     },
@@ -638,6 +721,18 @@ window.Lawh = window.Lawh || {};
     ayahMetrics: ayahMetrics,
     quranMetrics: quranMetrics,
     pageHeight: pageHeight,
+    playButtonBox: playButtonBox,
+    playHit: function (wx, wy) {
+      var objs = L.State.objects();
+      for (var i = objs.length - 1; i >= 0; i--) {
+        var bb = playButtonBox(objs[i]);
+        if (!bb) continue;
+        var pad = 10;
+        if (wx >= bb.x - pad && wx <= bb.x + bb.w + pad &&
+            wy >= bb.y - pad && wy <= bb.y + bb.h + pad) return objs[i];
+      }
+      return null;
+    },
     drawObject: drawObject,
     ensureImage: ensureImage,
 

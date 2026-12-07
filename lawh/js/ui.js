@@ -48,76 +48,129 @@ window.Lawh = window.Lawh || {};
   };
   L.UI = UI;
 
-  /* ---------- الصوت ---------- */
-  var playlist = { obj: null, urls: [], i: 0, token: 0 };
+  /* ---------- الصوت: تشغيل / إيقاف مع استكمال من نفس المكان ---------- */
+  var Play = {
+    obj: null,
+    urls: [],
+    i: 0,
+    token: 0,
+    status: 'idle',   /* idle | loading | playing | paused */
 
-  function playNext() {
-    if (!playlist.obj || playlist.i >= playlist.urls.length) {
-      playlist.obj = null;
-      UI.toast('خلصت التلاوة');
-      return;
-    }
-    audioEl.src = playlist.urls[playlist.i++];
-    var pr = audioEl.play();
-    if (pr && pr.catch) pr.catch(function () { UI.toast('المتصفح منع التشغيل — اضغط مرة تانية'); });
-  }
+    stateOf: function (o) {
+      return (Play.obj === o) ? Play.status : 'idle';
+    },
 
-  function playBlock(obj) {
-    if (!audioEl) audioEl = $('reciter');
-    if (playlist.obj === obj && !audioEl.paused) {
-      audioEl.pause();
-      playlist.obj = null;
-      UI.toast('تم إيقاف التلاوة');
-      return;
-    }
-    var token = ++playlist.token;
-    UI.toast('جاري تجهيز التلاوة…');
-    var req = obj.mode === 'page'
-      ? L.Quran.getPageAudio(obj.page)
-      : L.Quran.getSurahAudio(obj.surahNumber);
-    req.then(function (list) {
-      if (token !== playlist.token) return;
-      var urls = list.filter(function (a) {
-        if (!a.audio) return false;
-        if (obj.mode === 'page') return true;
-        return a.n >= (obj.from || 1) && a.n <= (obj.to || 9999);
-      }).map(function (a) { return a.audio; });
-      if (!urls.length) { UI.toast('التلاوة مش متاحة'); return; }
-      playlist.obj = obj;
-      playlist.urls = urls;
-      playlist.i = 0;
-      UI.toast('تلاوة: ' + (obj.title || ''), 3200);
-      playNext();
-    }).catch(function () { UI.toast('محتاج إنترنت للتلاوة'); });
-  }
+    changed: function () {
+      if (L.Render) L.Render.redraw();
+    },
 
-  function playAyah(obj) {
-    if (obj.type === 'quran') { playBlock(obj); return; }
-    if (!audioEl) audioEl = $('reciter');
-    if (!obj.audio) {
-      UI.toast('جاري تحميل التلاوة…');
-      L.Quran.getAyah(obj.surahNumber, obj.numberInSurah).then(function (item) {
-        if (!item.audio) { UI.toast('التلاوة مش متاحة للآية دي'); return; }
-        obj.audio = item.audio;
-        obj.text = obj.text || item.text;
-        playAyah(obj);
-      }).catch(function () {
-        UI.toast('محتاج إنترنت لتشغيل التلاوة');
+    stop: function () {
+      Play.token++;
+      if (audioEl) audioEl.pause();
+      Play.obj = null;
+      Play.urls = [];
+      Play.i = 0;
+      Play.status = 'idle';
+      Play.changed();
+    },
+
+    startNext: function () {
+      if (!Play.obj) return;
+      if (Play.i >= Play.urls.length) {
+        Play.obj = null;
+        Play.status = 'idle';
+        Play.changed();
+        UI.toast('خلصت التلاوة');
+        return;
+      }
+      audioEl.src = Play.urls[Play.i++];
+      var pr = audioEl.play();
+      Play.status = 'playing';
+      Play.changed();
+      if (pr && pr.catch) {
+        pr.catch(function () {
+          Play.status = 'paused';
+          Play.changed();
+          UI.toast('المتصفح منع التشغيل — اضغط الزرار تاني');
+        });
+      }
+    },
+
+    urlsFor: function (o) {
+      if (o.type === 'ayah') {
+        if (o.audio) return Promise.resolve([o.audio]);
+        return L.Quran.getAyah(o.surahNumber, o.numberInSurah).then(function (it) {
+          if (!it || !it.audio) throw new Error('no-audio');
+          o.audio = it.audio;
+          if (!o.text) o.text = it.text;
+          return [o.audio];
+        });
+      }
+      var req = (o.mode === 'page')
+        ? L.Quran.getPageAudio(o.page)
+        : L.Quran.getSurahAudio(o.surahNumber);
+      return req.then(function (list) {
+        var urls = (list || []).filter(function (a) {
+          if (!a || !a.audio) return false;
+          if (o.mode === 'page') return true;
+          return a.n >= (o.from || 1) && a.n <= (o.to || 9999);
+        }).map(function (a) { return a.audio; });
+        if (!urls.length) throw new Error('no-audio');
+        return urls;
       });
-      return;
+    },
+
+    /* ضغطة واحدة على الزرار: تشغيل -> إيقاف -> استكمال من نفس المكان */
+    toggle: function (o) {
+      if (!o) return;
+      if (!audioEl) audioEl = $('reciter');
+      if (Play.obj === o) {
+        if (Play.status === 'playing') {
+          audioEl.pause();
+          Play.status = 'paused';
+          Play.changed();
+          UI.toast('اتوقفت — اضغط تاني وهتكمل من نفس المكان', 2400);
+          return;
+        }
+        if (Play.status === 'paused') {
+          var pr = audioEl.play();
+          Play.status = 'playing';
+          Play.changed();
+          if (pr && pr.catch) {
+            pr.catch(function () {
+              Play.status = 'paused';
+              Play.changed();
+              UI.toast('المتصفح منع التشغيل — اضغط الزرار تاني');
+            });
+          }
+          return;
+        }
+        Play.stop();
+        return;
+      }
+      Play.stop();
+      Play.obj = o;
+      Play.status = 'loading';
+      Play.changed();
+      var token = ++Play.token;
+      UI.toast('جاري تجهيز التلاوة…');
+      Play.urlsFor(o).then(function (urls) {
+        if (token !== Play.token) return;
+        Play.urls = urls;
+        Play.i = 0;
+        Play.startNext();
+      }).catch(function () {
+        if (token !== Play.token) return;
+        Play.obj = null;
+        Play.status = 'idle';
+        Play.changed();
+        UI.toast('التلاوة مش متاحة — محتاجة إنترنت');
+      });
     }
-    if (playing === obj && !audioEl.paused) {
-      audioEl.pause();
-      UI.toast('تم إيقاف التلاوة');
-      playing = null;
-      return;
-    }
-    audioEl.src = obj.audio;
-    var p = audioEl.play();
-    if (p && p.catch) p.catch(function () { UI.toast('المتصفح منع التشغيل — اضغط مرة تانية'); });
-    playing = obj;
-    UI.toast('تلاوة: ' + (obj.surahName || '') + ' • ' + obj.numberInSurah);
-  }
+  };
+
+  L.Play = Play;
+  function playAyah(obj) { Play.toggle(obj); }
   L.playAyah = playAyah;
 
   /* ---------- تحميل ملف ---------- */
@@ -176,6 +229,7 @@ window.Lawh = window.Lawh || {};
 
   function quranTitle(mode, surahName, from, to, page) {
     var name = (surahName || '').replace('سُورَةُ ', 'سورة ');
+    if (L.Quran.cleanName) name = L.Quran.cleanName(name);
     if (mode === 'page') return 'صفحة ' + arNum(page);
     if (mode === 'surah') return name;
     if (mode === 'range') return name + ' • الآيات ' + arNum(from) + '–' + arNum(to);
@@ -526,7 +580,7 @@ window.Lawh = window.Lawh || {};
     }
     bar.style.left = x + 'px';
     bar.style.top = y + 'px';
-    $('selPlay').hidden = obj.type !== 'ayah';
+    $('selPlay').hidden = !(obj.type === 'ayah' || obj.type === 'quran');
   }
 
   /* ---------- الربط ---------- */
@@ -700,7 +754,10 @@ window.Lawh = window.Lawh || {};
     $('btnFitMenu').addEventListener('click', function () { L.Board.fit(); closePanels(); });
 
     if (!audioEl) audioEl = $('reciter');
-    audioEl.addEventListener('ended', function () { if (playlist.obj) playNext(); });
+    audioEl.addEventListener('ended', function () { if (Play.obj) Play.startNext(); });
+    audioEl.addEventListener('pause', function () {
+      if (Play.obj && Play.status === 'playing') { Play.status = 'paused'; Play.changed(); }
+    });
 
     // النص
     $('textDone').addEventListener('click', commitText);

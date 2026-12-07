@@ -354,6 +354,16 @@ window.Lawh = window.Lawh || {};
     if (pointers.size > 2) return;
 
     var p = pt(e);
+    // ضغطة على زرار التشغيل/الإيقاف اللي على بلوك القرآن
+    if (L.Render.playHit && L.Play) {
+      var wpt = L.Render.toWorld(p.x, p.y);
+      var playObj = L.Render.playHit(wpt.x, wpt.y);
+      if (playObj) {
+        pointers.delete(e.pointerId);
+        L.Play.toggle(playObj);
+        return;
+      }
+    }
     var now = Date.now();
     var isDouble = now - lastTap.t < 320 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 26;
     lastTap = { t: now, x: p.x, y: p.y };
