@@ -74,6 +74,22 @@ window.Lawh = window.Lawh || {};
       Play.changed();
     },
 
+    /* رقم الآية اللي بتتقرأ دلوقتي على البلوك ده */
+    currentAyah: function (o) {
+      if (Play.obj !== o || Play.status === 'idle' || !Play.urls.length) return 0;
+      var k = Math.max(0, Math.min(Play.urls.length, Play.i) - 1);
+      return Play.urls[k] ? Play.urls[k].n : 0;
+    },
+
+    progress: function (o) {
+      if (Play.obj !== o || Play.status === 'idle' || !Play.urls.length) return null;
+      return {
+        done: Math.max(0, Math.min(Play.urls.length, Play.i)),
+        total: Play.urls.length,
+        n: Play.currentAyah(o)
+      };
+    },
+
     startNext: function () {
       if (!Play.obj) return;
       if (Play.i >= Play.urls.length) {
@@ -83,7 +99,8 @@ window.Lawh = window.Lawh || {};
         UI.toast('خلصت التلاوة');
         return;
       }
-      audioEl.src = Play.urls[Play.i++];
+      var item = Play.urls[Play.i++];
+      audioEl.src = item.url;
       var pr = audioEl.play();
       Play.status = 'playing';
       Play.changed();
@@ -98,12 +115,12 @@ window.Lawh = window.Lawh || {};
 
     urlsFor: function (o) {
       if (o.type === 'ayah') {
-        if (o.audio) return Promise.resolve([o.audio]);
+        if (o.audio) return Promise.resolve([{ url: o.audio, n: o.numberInSurah }]);
         return L.Quran.getAyah(o.surahNumber, o.numberInSurah).then(function (it) {
           if (!it || !it.audio) throw new Error('no-audio');
           o.audio = it.audio;
           if (!o.text) o.text = it.text;
-          return [o.audio];
+          return [{ url: o.audio, n: o.numberInSurah }];
         });
       }
       var req = (o.mode === 'page')
@@ -114,7 +131,7 @@ window.Lawh = window.Lawh || {};
           if (!a || !a.audio) return false;
           if (o.mode === 'page') return true;
           return a.n >= (o.from || 1) && a.n <= (o.to || 9999);
-        }).map(function (a) { return a.audio; });
+        }).map(function (a) { return { url: a.audio, n: a.n }; });
         if (!urls.length) throw new Error('no-audio');
         return urls;
       });

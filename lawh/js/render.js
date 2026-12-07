@@ -250,7 +250,7 @@ window.Lawh = window.Lawh || {};
     (o.ayahs || []).forEach(function (a) {
       var parts = wrapLines(ctx, a.t, Math.max(40, inner - markerSpace));
       parts.forEach(function (line, i) {
-        lines.push({ text: line, num: i === parts.length - 1 ? a.n : 0 });
+        lines.push({ text: line, num: i === parts.length - 1 ? a.n : 0, ayah: a.n });
       });
     });
     var m = {
@@ -359,6 +359,33 @@ window.Lawh = window.Lawh || {};
     ctx.direction = 'rtl';
     ctx.fillText(bb.label, bb.x + bb.w - bb.fs * 0.75, cy + 1);
     ctx.restore();
+
+    /* صفحة المصحف: رقم الآية الحالية جنب الزرار */
+    if (o.mode === 'page' && L.Play && L.Play.currentAyah) {
+      var n = L.Play.currentAyah(o);
+      if (n) {
+        var label = 'آية ' + arabicNum(n);
+        var fs2 = bb.fs;
+        ctx.save();
+        ctx.font = '700 ' + fs2 + 'px ' + "'Reem Kufi', " + FONT_UI;
+        var tw2 = ctx.measureText(label).width;
+        var px = bb.x + bb.w + fs2 * 0.6;
+        var pw = tw2 + fs2 * 1.6;
+        roundRect(ctx, px, bb.y, pw, bb.h, bb.h / 2);
+        ctx.fillStyle = 'rgba(201,154,59,0.16)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(201,154,59,0.8)';
+        ctx.lineWidth = 1.4;
+        roundRect(ctx, px, bb.y, pw, bb.h, bb.h / 2);
+        ctx.stroke();
+        ctx.fillStyle = '#0b4a33';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.direction = 'rtl';
+        ctx.fillText(label, px + pw / 2, bb.y + bb.h / 2 + 1);
+        ctx.restore();
+      }
+    }
   }
 
   function drawQuran(ctx, o) {
@@ -404,6 +431,21 @@ window.Lawh = window.Lawh || {};
         ctx.textBaseline = 'middle';
         ctx.fillText('صفحة ' + arabicNum(o.page), o.x + o.w / 2, o.y + h / 2);
       }
+      /* تقدّم التلاوة على الصفحة: شريط رفيع + رقم الآية */
+      if (L.Play && L.Play.progress) {
+        var pr = L.Play.progress(o);
+        if (pr && pr.total) {
+          var barX = o.x + Math.round(o.w * PAGE_PAD);
+          var barW = o.w - Math.round(o.w * PAGE_PAD) * 2;
+          var barY = o.y + h - playSpace(o) + 6;
+          ctx.fillStyle = 'rgba(201,154,59,0.25)';
+          roundRect(ctx, barX, barY, barW, 5, 2.5);
+          ctx.fill();
+          ctx.fillStyle = '#c99a3b';
+          roundRect(ctx, barX, barY, Math.max(4, barW * (pr.done / pr.total)), 5, 2.5);
+          ctx.fill();
+        }
+      }
       ctx.restore();
       return;
     }
@@ -442,6 +484,26 @@ window.Lawh = window.Lawh || {};
     ctx.direction = 'rtl';
     var cx = o.x + (o.w - m.pad) / 2;
     var top = o.y + m.headH + m.pad * 0.4;
+
+    /* تظليل الآية اللي بتتقرأ دلوقتي */
+    var curAyah = (L.Play && L.Play.currentAyah) ? L.Play.currentAyah(o) : 0;
+    if (curAyah) {
+      var hx = o.x + m.pad * 0.3;
+      var hw = o.w - m.pad * 0.6;
+      ctx.fillStyle = 'rgba(201,154,59,0.22)';
+      for (var hi = 0; hi < m.lines.length; hi++) {
+        if (m.lines[hi].ayah !== curAyah) continue;
+        roundRect(ctx, hx, top + m.lh * hi + 2, hw, m.lh - 4, 9);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(201,154,59,0.95)';
+      for (var hj = 0; hj < m.lines.length; hj++) {
+        if (m.lines[hj].ayah !== curAyah) continue;
+        roundRect(ctx, o.x + o.w - m.pad * 0.22, top + m.lh * hj + 6, 4, m.lh - 12, 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#10231b';
+    }
     for (var i = 0; i < m.lines.length; i++) {
       var ln = m.lines[i];
       var cy = top + m.lh * (i + 0.5);
