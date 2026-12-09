@@ -337,6 +337,10 @@ a{color:var(--gold-light)}
   border:1.5px solid rgba(201,154,59,.55);
 }
 .noor-chip.is-on{background:#c99a3b;color:#04160f;border-color:#f1dfae}
+.noor-note{
+  font-family:'Tajawal',sans-serif;font-size:13.5px;line-height:1.8;
+  color:rgba(248,243,231,.72);padding:6px 2px;
+}
 
 .stamp-head{
   font-family:'Tajawal',sans-serif;font-size:12.5px;font-weight:700;

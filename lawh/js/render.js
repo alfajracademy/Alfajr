@@ -205,6 +205,152 @@ window.Lawh = window.Lawh || {};
     ctx.restore();
   }
 
+  /* ---------- بلوك جدول (أشكال الحروف) ---------- */
+  function tableMetrics(o) {
+    var rows = o.rows || [];
+    var key = 'table|' + o.w + '|' + o.size + '|' + (o.groups || 1) + '|' + rows.length +
+              '|' + (o.examples || []).join('~');
+    if (o._m && o._mk === key) return o._m;
+    var ctx = bctx || document.createElement('canvas').getContext('2d');
+    var size = o.size || 28;
+    var pad = Math.round(size * 0.9);
+    var headH = Math.round(size * 2.4);
+    var labH = Math.round(size * 0.95);
+    var rowH = Math.round(size * 1.45);
+    var inner = Math.max(80, o.w - pad * 2);
+    var ncols = (o.cols && o.cols.length) || 4;
+    var groups = Math.max(1, o.groups || 1);
+    var rowsPerGroup = Math.ceil(rows.length / groups) || 1;
+    var groupW = inner / groups;
+    var colW = groupW / ncols;
+    var cells = [];
+    ctx.save();
+    ctx.font = size + 'px ' + FONT_QURAN;
+    rows.forEach(function (r, ri) {
+      var g = Math.floor(ri / rowsPerGroup);
+      var rr = ri % rowsPerGroup;
+      r.forEach(function (t, ci) {
+        if (!t) return;
+        var tw = ctx.measureText(t).width;
+        var fs = tw > colW * 0.82 ? Math.max(8, size * colW * 0.82 / tw) : size;
+        cells.push({ text: t, ci: ci, g: g, rr: rr, fs: fs });
+      });
+    });
+    var hamzaH = (o.hamza && o.hamza.length) ? Math.round(size * 1.9) : 0;
+    var exH = 0;
+    var exFs = Math.max(8, Math.round(size * 0.52));
+    if (o.examples && o.examples.length) {
+      exH = Math.round(size * 1.7);
+      ctx.font = exFs + 'px ' + FONT_QURAN;
+      var lw = ctx.measureText(o.examples.join('  •  ')).width;
+      if (lw > inner) exFs = Math.max(7, Math.floor(exFs * inner / lw));
+    }
+    ctx.restore();
+    var m = {
+      pad: pad, headH: headH, labH: labH, rowH: rowH, colW: colW, groupW: groupW,
+      ncols: ncols, groups: groups, rowsPerGroup: rowsPerGroup, cells: cells,
+      hamzaH: hamzaH, exH: exH, exFs: exFs,
+      h: headH + labH + rowsPerGroup * rowH + hamzaH + exH + pad
+    };
+    o._m = m;
+    o._mk = key;
+    return m;
+  }
+
+  function drawTable(ctx, o) {
+    var m = tableMetrics(o);
+    var size = o.size || 28;
+    var right = o.x + o.w - m.pad;
+    var left = o.x + m.pad;
+    ctx.save();
+    ctx.fillStyle = 'rgba(248,243,231,0.97)';
+    ctx.strokeStyle = 'rgba(201,154,59,0.8)';
+    ctx.lineWidth = 2;
+    roundRect(ctx, o.x, o.y, o.w, m.h, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#c99a3b';
+    roundRect(ctx, o.x + o.w - 6, o.y + 12, 4, m.h - 24, 2);
+    ctx.fill();
+    ctx.fillStyle = '#0b4a33';
+    ctx.font = '700 ' + Math.round(size * 0.7) + 'px ' + "'Reem Kufi', " + FONT_UI;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.direction = 'rtl';
+    ctx.fillText(o.title || '', o.x + (o.w - m.pad) / 2, o.y + m.headH * 0.5);
+    if (o.page) {
+      ctx.fillStyle = 'rgba(11,74,51,0.45)';
+      ctx.font = Math.round(size * 0.5) + 'px ' + "'Reem Kufi', " + FONT_UI;
+      ctx.textAlign = 'right';
+      ctx.fillText('ص ' + arNum(o.page), left + size * 1.2, o.y + m.headH * 0.5);
+    }
+    ctx.strokeStyle = 'rgba(201,154,59,0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(left, o.y + m.headH * 0.82);
+    ctx.lineTo(right, o.y + m.headH * 0.82);
+    ctx.stroke();
+    var labFs = Math.max(7, Math.round(size * 0.42));
+    for (var g = 0; g < m.groups; g++) {
+      var gRight = right - m.groupW * g;
+      var gTop = o.y + m.headH;
+      var gBot = gTop + m.labH + m.rowsPerGroup * m.rowH;
+      ctx.fillStyle = 'rgba(11,74,51,0.5)';
+      ctx.font = '600 ' + labFs + 'px ' + "'Reem Kufi', " + FONT_UI;
+      ctx.textAlign = 'center';
+      (o.cols || []).forEach(function (lab, ci) {
+        ctx.fillText(lab, gRight - m.colW * ci - m.colW / 2, gTop + m.labH * 0.55);
+      });
+      ctx.strokeStyle = 'rgba(201,154,59,0.3)';
+      ctx.beginPath();
+      for (var ci2 = 0; ci2 <= m.ncols; ci2++) {
+        var gx = gRight - m.colW * ci2;
+        ctx.moveTo(gx, gTop + m.labH);
+        ctx.lineTo(gx, gBot);
+      }
+      for (var rr2 = 0; rr2 <= m.rowsPerGroup; rr2++) {
+        var gy = gTop + m.labH + rr2 * m.rowH;
+        ctx.moveTo(gRight, gy);
+        ctx.lineTo(gRight - m.groupW, gy);
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#10231b';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.direction = 'rtl';
+    m.cells.forEach(function (c) {
+      var gR = right - m.groupW * c.g;
+      var gT = o.y + m.headH + m.labH;
+      ctx.font = c.fs + 'px ' + FONT_QURAN;
+      ctx.fillText(c.text, gR - m.colW * c.ci - m.colW / 2, gT + c.rr * m.rowH + m.rowH / 2);
+    });
+    var baseY = o.y + m.headH + m.labH + m.rowsPerGroup * m.rowH;
+    if (m.hamzaH) {
+      ctx.fillStyle = 'rgba(11,74,51,0.5)';
+      ctx.font = '600 ' + labFs + 'px ' + "'Reem Kufi', " + FONT_UI;
+      ctx.textAlign = 'right';
+      ctx.fillText('الهمزة', right, baseY + m.hamzaH * 0.5);
+      ctx.fillStyle = '#10231b';
+      ctx.font = size + 'px ' + FONT_QURAN;
+      ctx.textAlign = 'center';
+      var hz = o.hamza;
+      var span = Math.min(m.groupW * 1.3, right - left - size * 4);
+      var step = span / Math.max(1, hz.length);
+      hz.forEach(function (t, i) {
+        ctx.fillText(t, right - size * 3.2 - step * i - step / 2, baseY + m.hamzaH * 0.5);
+      });
+      baseY += m.hamzaH;
+    }
+    if (m.exH && o.examples && o.examples.length) {
+      ctx.fillStyle = 'rgba(11,74,51,0.75)';
+      ctx.font = m.exFs + 'px ' + FONT_QURAN;
+      ctx.textAlign = 'center';
+      ctx.fillText(o.examples.join('  •  '), o.x + (o.w - m.pad) / 2, baseY + m.exH * 0.5);
+    }
+    ctx.restore();
+  }
+
   function cardMetrics(obj) {
     var ctx = bctx || document.createElement('canvas').getContext('2d');
     ctx.font = '700 ' + obj.size + 'px ' + FONT_QURAN;
@@ -666,6 +812,7 @@ window.Lawh = window.Lawh || {};
     switch (o.type) {
       case 'stroke': drawStroke(ctx, o); break;
       case 'lesson': drawLesson(ctx, o); break;
+      case 'table': drawTable(ctx, o); break;
       case 'rect':
         ctx.save();
         ctx.strokeStyle = o.color; ctx.lineWidth = o.width;
@@ -728,6 +875,7 @@ window.Lawh = window.Lawh || {};
       return { x: o.x, y: o.y, w: o.w, h: quranMetrics(o).h };
     }
     if (o.type === 'lesson') return { x: o.x, y: o.y, w: o.w, h: lessonMetrics(o).h };
+    if (o.type === 'table') return { x: o.x, y: o.y, w: o.w, h: tableMetrics(o).h };
     if (o.type === 'card') {
       var cm = cardMetrics(o);
       return { x: o.x, y: o.y, w: cm.w, h: cm.h };

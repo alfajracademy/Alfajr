@@ -457,6 +457,14 @@ window.Lawh = window.Lawh || {};
     var lesson = noorLesson();
     if (!box || !lesson) return;
     box.innerHTML = '';
+    if (lesson.kind === 'table') {
+      var note = document.createElement('div');
+      note.className = 'noor-note';
+      note.textContent = 'جدول: ' + lesson.rows.length + ' حرف، ' + lesson.cols.length + ' أشكال لكل حرف، وسطر الهمزة';
+      box.appendChild(note);
+      updateNoorButton();
+      return;
+    }
     (lesson.words || []).forEach(function (w) {
       var b = document.createElement('button');
       b.type = 'button';
@@ -479,30 +487,48 @@ window.Lawh = window.Lawh || {};
     if (!btn) return;
     var lesson = noorLesson();
     var n = noorPicked.length;
-    if (!n) btn.textContent = 'أضف الدرس كله (' + ((lesson && lesson.words.length) || 0) + ')';
+    if (lesson && lesson.kind === 'table') btn.textContent = 'أضف الجدول كله';
+    else if (!n) btn.textContent = 'أضف الدرس كله (' + ((lesson && lesson.words.length) || 0) + ')';
     else btn.textContent = 'أضف المختار (' + n + ')';
   }
 
   function insertNoor() {
     var lesson = noorLesson();
     if (!lesson) return;
-    var words = noorPicked.length ? lesson.words.filter(function (w) { return noorPicked.indexOf(w) > -1; }) : lesson.words.slice();
-    if (!words.length) return;
     var c = centerWorld();
     var size = L.Render.size();
     var wide = size.w < 720;
-    var w = wide ? 330 : 680;
-    var o = {
-      type: 'lesson',
-      title: lesson.title,
-      page: lesson.page,
-      words: words,
-      x: 0,
-      y: 0,
-      w: w,
-      size: wide ? 24 : 32
-    };
-    if (lesson.maxCols) o.maxCols = lesson.maxCols;
+    var o;
+    if (lesson.kind === 'table') {
+      o = {
+        type: 'table',
+        title: lesson.title,
+        page: lesson.page,
+        cols: lesson.cols,
+        rows: lesson.rows,
+        hamza: lesson.hamza,
+        examples: lesson.examples,
+        groups: 2,
+        x: 0,
+        y: 0,
+        w: wide ? 330 : 680,
+        size: wide ? 18 : 24
+      };
+    } else {
+      var words = noorPicked.length ? lesson.words.filter(function (w) { return noorPicked.indexOf(w) > -1; }) : lesson.words.slice();
+      if (!words.length) return;
+      o = {
+        type: 'lesson',
+        title: lesson.title,
+        page: lesson.page,
+        words: words,
+        x: 0,
+        y: 0,
+        w: wide ? 330 : 680,
+        size: wide ? 24 : 32
+      };
+      if (lesson.maxCols) o.maxCols = lesson.maxCols;
+    }
     // نوسّط البلوك ونخليه جوه الشاشة
     var bd = L.Render.bounds(o);
     var tl = L.Render.toWorld(0, 0);
@@ -519,12 +545,14 @@ window.Lawh = window.Lawh || {};
         if (railTop > tl.y + 120) br.y = Math.min(br.y, railTop - 6);
       }
     }
-    // لو الدرس أطول من المساحة، نصغّر الخط لحد ما يدخل
+    // لو الدرس أطول من المساحة، نصغّر الخط لحد ما يدخل (الجدول بيتساب بطوله ويتحرك بالسحب)
     var guard = 0;
-    while (o.size > 18 && bd.h > (br.y - tl.y - mg * 2) && guard++ < 12) {
-      o.size -= 2;
-      o._m = null;
-      bd = L.Render.bounds(o);
+    if (o.type !== 'table') {
+      while (o.size > 18 && bd.h > (br.y - tl.y - mg * 2) && guard++ < 12) {
+        o.size -= 2;
+        o._m = null;
+        bd = L.Render.bounds(o);
+      }
     }
     o.x = Math.max(tl.x + mg, Math.min(c.x - bd.w / 2, br.x - bd.w - mg));
     o.y = Math.max(tl.y + mg, Math.min(c.y - bd.h / 2, br.y - bd.h - mg));
