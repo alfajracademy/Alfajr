@@ -441,7 +441,8 @@ window.Lawh = window.Lawh || {};
     var sel = $('noorLesson');
     if (!sel) return;
     if (!sel.options.length) {
-      lessons.forEach(function (l) {
+      // القايمة مرتّبة على أرقام صفحات الكتاب، مش على ترتيب الإدخال في الملف
+      lessons.slice().sort(function (a, b) { return (a.page || 0) - (b.page || 0); }).forEach(function (l) {
         var o = document.createElement('option');
         o.value = l.id;
         o.textContent = l.title + (l.page ? ' — ص' + arNum(l.page) : '');
@@ -530,6 +531,8 @@ window.Lawh = window.Lawh || {};
       if (lesson.maxCols) o.maxCols = lesson.maxCols;
       // شبكة عريضة (٦ أعمدة أو أكتر) محتاجة كارت أوسع، وإلا الخانات بتتزنق
       if (lesson.maxCols >= 6 && !wide) o.w = Math.max(680, Math.round(lesson.maxCols * 32 * 3.2 + 110));
+      // درس فيه سطور طويلة (تقطيع/موازنة) بياخد كارت أوسع من نفسه
+      if (lesson.w && !wide) o.w = lesson.w;
     }
     // نوسّط البلوك ونخليه جوه الشاشة
     var bd = L.Render.bounds(o);
