@@ -127,9 +127,27 @@ a{color:var(--gold-light)}
   z-index:20;
   max-height:calc(100% - 20px);
   overflow-y:auto;
-  scrollbar-width:none;
+  overflow-x:hidden;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  touch-action:pan-y;
+  scrollbar-width:thin;
+  scrollbar-color:rgba(201,154,59,.95) rgba(248,243,231,.10);
 }
-.rail::-webkit-scrollbar{display:none}
+/* مسطرة ظاهرة تسحبها بصباعك أو بالماوس */
+.rail::-webkit-scrollbar{width:11px}
+.rail::-webkit-scrollbar-track{
+  background:rgba(248,243,231,.10);
+  border-radius:10px;margin:4px 0;
+}
+.rail::-webkit-scrollbar-thumb{
+  background:linear-gradient(180deg,#f1dfae,#c99a3b);
+  border-radius:10px;
+  border:2px solid rgba(4,22,15,.55);
+  min-height:40px;
+}
+.rail::-webkit-scrollbar-thumb:hover{background:#f1dfae}
+.rail::-webkit-scrollbar-thumb:active{background:#fff6e2}
 .tool{
   width:52px;min-height:44px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
@@ -252,7 +270,11 @@ a{color:var(--gold-light)}
   width:28px;height:28px;font-size:13px;line-height:1;
 }
 .panel-close:hover{background:rgba(201,154,59,.3)}
-.panel-body{padding:13px 14px 16px;display:flex;flex-direction:column;gap:11px;overflow-y:auto}
+.panel-body{padding:13px 14px 16px;display:flex;flex-direction:column;gap:11px;overflow-y:auto;
+  scrollbar-width:thin;scrollbar-color:rgba(201,154,59,.9) rgba(248,243,231,.10)}
+.panel-body::-webkit-scrollbar{width:9px}
+.panel-body::-webkit-scrollbar-track{background:rgba(248,243,231,.08);border-radius:9px}
+.panel-body::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#f1dfae,#c99a3b);border-radius:9px;border:2px solid rgba(4,22,15,.5)}
 
 .field{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:rgba(248,243,231,.75)}
 .field select,.field input{
@@ -341,6 +363,7 @@ body.present .rail{
   top:auto;bottom:14px;left:8px;right:8px;transform:none;
   flex-direction:row;flex-wrap:wrap;justify-content:center;
   padding:8px;border-radius:20px;gap:5px;
+  max-height:none;overflow:visible;
 }
 body.present .tool{width:48px;min-height:48px;font-size:20px;border-radius:13px;flex:0 0 48px}
 body.present .tool span{font-size:10px}
@@ -404,6 +427,12 @@ body.present .saved-hint{bottom:calc(266px + var(--safe-b))}
   .panel-body{padding:12px}
   .pg-btn.wide{font-size:12px}
   .selbar button{padding:8px 10px;font-size:12px}
+}
+
+@media (min-width:721px) and (max-height:820px){
+  .rail{gap:2px;padding:5px}
+  .tool{min-height:38px;font-size:15.5px;padding:2px 0}
+  .tool span{font-size:8.5px}
 }
 
 @media (max-height:520px){

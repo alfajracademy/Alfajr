@@ -415,6 +415,9 @@ window.Lawh = window.Lawh || {};
 
       // عجلة الماوس: تكبير حول المؤشر
       stage.addEventListener('wheel', function (e) {
+        // عجلة الماوس فوق الشريط أو اللوحات تسكرولها هي، مش تزوّم السبورة
+        if (e.target && e.target.closest &&
+            e.target.closest('.rail,.palette,.panel,.bottombar,.topbar,.selbar,.text-editor')) return;
         e.preventDefault();
         var p = pt(e);
         var v = L.State.view();
