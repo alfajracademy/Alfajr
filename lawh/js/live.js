@@ -85,6 +85,19 @@
     return out;
   }
 
+  /* كود الفصل: ثابت على جهاز الأستاذ، فالرابط اللي اتبعت للطالب بيفضل شغال
+     في كل الجلسات الجاية بدل ما كل جلسة تطلع كود جديد */
+  function classCode() {
+    var KEY = 'lawh.live.class';
+    var c = null;
+    try { c = localStorage.getItem(KEY); } catch (e) {}
+    if (!c || !/^[a-z0-9]{8,}$/.test(c)) {
+      c = newCode();
+      try { localStorage.setItem(KEY, c); } catch (e) {}
+    }
+    return c;
+  }
+
   /* ---------- تنسيق الرسم ---------- */
   function thin(points) {
     if (!points || points.length <= MAX_POINTS) return points || [];
@@ -147,6 +160,35 @@
   /* ---------- الإرسال ---------- */
   function path(suffix) {
     return 'rooms/' + Live.code + '/' + suffix;
+  }
+
+  /* قواعد Firebase بتسمح بمسح كل رسمة لوحدها، مش مسح عقدة strokes كلها —
+     فبنقرا المفاتيح ونمسح كل واحد لوحده */
+  function startBeat() {
+    if (!Live.mods) return;
+    stopBeat();
+    var d = Live.mods.d, db = Live.db;
+    var ping = function () {
+      if (!Live.code || !Live.uid) return;
+      d.set(d.ref(db, path('members/' + Live.uid)), true).catch(function () {});
+    };
+    ping();
+    Live.beatTimer = setInterval(ping, 20000);
+  }
+  function stopBeat() {
+    if (Live.beatTimer) { clearInterval(Live.beatTimer); Live.beatTimer = null; }
+  }
+
+  function wipeStrokes() {
+    if (!Live.mods) return Promise.resolve();
+    var d = Live.mods.d, db = Live.db;
+    return d.get(d.ref(db, path('strokes'))).then(function (snap) {
+      var jobs = [];
+      snap.forEach(function (child) {
+        jobs.push(d.remove(d.ref(db, path('strokes/' + child.key))).catch(function () {}));
+      });
+      return Promise.all(jobs);
+    }).catch(function () {});
   }
 
   function pushStroke(points, color, width) {
@@ -285,6 +327,12 @@
     Live.unsubs.push(d.onValue(d.ref(db, path('control')), function (snap) {
       var c = snap.val() || {};
       Live.paused = !!c.paused;
+      if (c.clearAt && c.clearAt !== Live.clearAt) {
+        Live.clearAt = c.clearAt;
+        Live.own = [];
+        Live.remote = {};
+        paint();
+      }
       if (Live.role === 'teacher') renderTeacher();
       else renderStudentStatus();
       if (Live.role === 'student' && c.board) {
@@ -326,20 +374,32 @@
     toast('بفتح الجلسة…');
     loadSDK().then(signIn).then(function (user) {
       Live.uid = user.uid;
-      Live.code = newCode();
+      Live.code = classCode();
       var d = Live.mods.d, db = Live.db;
-      return d.set(d.ref(db, path('meta')), {
-        teacher: Live.uid,
-        createdAt: Date.now(),
-        title: 'لوح الفجر'
+      return d.get(d.ref(db, path('meta'))).then(function (snap) {
+        var m = snap.val() || {};
+        Live.teacherUid = m.teacher || Live.uid;
+        if (!snap.exists()) {
+          return d.set(d.ref(db, path('meta')), {
+            teacher: Live.uid, createdAt: Date.now(), title: 'لوح الفجر'
+          });
+        }
+        return null;
       }).then(function () {
         return d.set(d.ref(db, path('members/' + Live.uid)), true);
       }).then(function () {
-        return d.set(d.ref(db, path('control')), { paused: false, ts: Date.now() });
+        /* كل جلسة بتبدأ نضيفة: رسم الجلسة اللي فاتت بيتشال */
+        return wipeStrokes();
+      }).then(function () {
+        return d.set(d.ref(db, path('control')), {
+          paused: false, ts: Date.now(), clearAt: 0,
+          open: true, sid: newCode(), startedAt: Date.now()
+        });
       });
     }).then(function () {
       Live.role = 'teacher';
       Live.teacherUid = Live.uid;
+      startBeat();
       Live.remote = {};
       Live.own = [];
       Live.offViewWarned = 0;
@@ -359,12 +419,11 @@
     });
   }
 
+  /* جلسة جديدة بنفس رابط الفصل — مش بنغيّر الكود */
   function newLink() {
     if (Live.role !== 'teacher') return;
-    var old = Live.code;
     stop(true);
     startTeacher();
-    if (old) toast('رابط جديد — الرابط القديم بطّل شغال');
   }
 
   function togglePause() {
@@ -377,7 +436,10 @@
   function clearStudents() {
     if (Live.role !== 'teacher') return;
     var d = Live.mods.d;
-    d.remove(d.ref(Live.db, path('strokes'))).then(function () {
+    wipeStrokes().then(function () {
+      /* الرسم اللي الطالب شايفه في جهازه محفوظ عنده — الإشارة دي بتمسحه */
+      return d.update(d.ref(Live.db, path('control')), { clearAt: Date.now() });
+    }).then(function () {
       Live.remote = {};
       paint();
       toast('رسم الطلبة اتمسح');
@@ -387,12 +449,21 @@
   }
 
   function stop(silent) {
-    if (!Live.role) return;
+    if (!Live.role && !Live.pending) return;
     var d = Live.mods, wasStudent = Live.role === 'student';
     detach();
+    stopBeat();
+    if (Live.watch) { try { Live.watch(); } catch (e) {} Live.watch = null; }
     if (d && Live.code && Live.uid) {
-      d.d.remove(d.d.ref(Live.db, path('members/' + Live.uid))).catch(function () {});
+      var db = Live.db, dd = d.d;
+      dd.remove(dd.ref(db, path('members/' + Live.uid))).catch(function () {});
+      if (!wasStudent) {
+        /* الأستاذ قفل: نقفل الجلسة للطالب كمان ونمسح الرسم عشان الجلسة الجاية تبدأ نضيفة */
+        dd.update(dd.ref(db, path('control')), { open: false, closedAt: Date.now() }).catch(function () {});
+        wipeStrokes();
+      }
     }
+    Live.pending = false;
     Live.role = null;
     Live.code = null;
     Live.remote = {};
@@ -416,6 +487,24 @@
   }
 
   /* ---------- الطالب ---------- */
+  /* الطالب بيسمع حالة الجلسة قبل ما يدخل: الفتح والقفل بيوصلوه لوحده */
+  function watchSession() {
+    var d = Live.mods.d;
+    if (Live.watch) { try { Live.watch(); } catch (e) {} Live.watch = null; }
+    Live.watch = d.onValue(d.ref(Live.db, path('control')), function (snap) {
+      var v = snap.val() || {};
+      Live.sessionOpen = !!v.open;
+      if (Live.role === 'teacher') return;
+      if (v.open) {
+        if (!Live.role && Live.pending) enterStudent();
+      } else if (Live.role === 'student') {
+        teacherClosed();
+      } else {
+        renderStudentStatus();
+      }
+    });
+  }
+
   function joinAsStudent(code) {
     code = String(code || '').trim().toLowerCase();
     if (!code) { toast('اكتب كود الجلسة'); return; }
@@ -427,31 +516,70 @@
       var d = Live.mods.d, db = Live.db;
       return d.get(d.ref(db, path('meta'))).then(function (snap) {
         var meta = snap.val();
-        if (!meta || !meta.teacher) throw new Error('مفيش جلسة بالكود ده');
+        if (!meta || !meta.teacher) throw new Error('مفيش فصل بالكود ده');
         Live.teacherUid = meta.teacher;
-        return d.set(d.ref(db, path('members/' + Live.uid)), true);
+        Live.pending = true;
+        /* عضو عشان يقدر يقرا control (قواعد Firebase) ويستقبل إشارة الفتح */
+        d.set(d.ref(db, path('members/' + Live.uid)), true).catch(function () {});
+        startBeat();
+        watchSession();
+        return d.get(d.ref(db, path('control'))).then(function (s2) {
+          var v = s2.val() || {};
+          Live.sessionOpen = !!v.open;
+          if (v.open) enterStudent(); else renderStudent();
+        });
       });
-    }).then(function () {
-      Live.role = 'student';
-      Live.boardJson = null;
-      Live.backup = {
-        doc: JSON.parse(JSON.stringify(L.State.doc)),
-        persist: L.Persist
-      };
-      L.State.doc = { pages: [{ objects: [] }], current: 0, view: { scale: 1, tx: 0, ty: 0 } };
-      L.Persist = { schedule: function () {}, saveNow: function () {} };
-      L.State.tool = 'pen';
-      if (L.UI && L.UI.syncTools) L.UI.syncTools();
-      document.body.classList.add('is-live', 'is-live-student');
-      L.Render.redraw();
-      attachListeners();
-      renderStudent();
-      toast('دخلت الجلسة — اكتب بالقلم');
     }).catch(function (e) {
       Live.lastError = String(e && e.message || e);
       toast('مش قادر أدخل: ' + Live.lastError, 6000);
       renderStudent();
     });
+  }
+
+  function enterStudent() {
+    if (Live.role === 'student') return;
+    if (!Live.mods) return;
+    var d = Live.mods.d, db = Live.db;
+    Live.pending = true;
+    Live.role = 'student';
+    d.set(d.ref(db, path('members/' + Live.uid)), true).catch(function () {});
+    Live.boardJson = null;
+    Live.backup = {
+      doc: JSON.parse(JSON.stringify(L.State.doc)),
+      persist: L.Persist
+    };
+    L.State.doc = { pages: [{ objects: [] }], current: 0, view: { scale: 1, tx: 0, ty: 0 } };
+    L.Persist = { schedule: function () {}, saveNow: function () {} };
+    L.State.tool = 'pen';
+    if (L.UI && L.UI.syncTools) L.UI.syncTools();
+    document.body.classList.add('is-live', 'is-live-student');
+    L.Render.redraw();
+    attachListeners();
+    renderStudent();
+    toast('دخلت الجلسة — اكتب بالقلم');
+  }
+
+  /* الأستاذ قفل الجلسة من عنده: نقفل عند الطالب كمان، والرابط يفضل معاه */
+  function teacherClosed() {
+    detach();
+    Live.role = null;
+    Live.remote = {};
+    Live.own = [];
+    Live.drag = null;
+    Live.paused = false;
+    Live.boardJson = null;
+    document.body.classList.remove('is-live', 'is-live-student');
+    if (Live.backup) {
+      L.State.doc = Live.backup.doc;
+      L.Persist = Live.backup.persist;
+      Live.backup = null;
+      L.State.tool = 'pen';
+      if (L.UI && L.UI.syncTools) L.UI.syncTools();
+    }
+    paint();
+    L.Render.redraw();
+    renderStudent();
+    toast('الأستاذ قفل الجلسة', 6000);
   }
 
   /* رسم الطالب: نمسك المؤشر قبل ما السبورة تشوفه */
@@ -509,7 +637,7 @@
     if (!el) return;
     var n = 0;
     Object.keys(Live.members || {}).forEach(function (k) {
-      if (k !== Live.teacherUid) n++;
+      if (k !== Live.uid) n++;
     });
     el.textContent = n ? ('معاك في الجلسة ' + n + (n === 1 ? ' طالب' : ' طالب')) : 'مفيش طلبة لسه';
     var b = $('liveBadge');
@@ -540,14 +668,16 @@
     var el = $('liveStudentMsg');
     if (!el) return;
     if (Live.role !== 'student') {
-      el.textContent = 'محتاج رابط الجلسة من الأستاذ.';
+      el.textContent = (Live.pending && Live.code)
+        ? 'الجلسة مقفولة دلوقتي — استنى الأستاذ يفتحها، والرابط اللي معاك هيفضل شغال.'
+        : 'محتاج رابط الجلسة من الأستاذ.';
       return;
     }
     el.textContent = Live.paused ? 'الأستاذ وقف الرسم مؤقتًا.' : 'أنت في الجلسة — تقدر ترسم بالقلم.';
   }
 
   function renderStudent() {
-    var joined = Live.role === 'student';
+    var joined = Live.role === 'student' || !!Live.pending;
     var jb = $('liveJoin'), lb = $('liveLeave'), ci = $('liveCode');
     if (jb) jb.hidden = joined;
     if (lb) lb.hidden = !joined;
