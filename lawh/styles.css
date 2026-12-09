@@ -106,7 +106,7 @@ a{color:var(--gold-light)}
 #overlay{pointer-events:none}
 #live{pointer-events:none}
 body.is-live-student .rail{display:none}
-body.is-live-student .topbar .btn{display:none}
+body.is-live-student .topbar-actions{display:none}
 body.is-live-student .bottombar{display:none}
 body.is-live-student #panel-live{display:none}
 .live-badge{

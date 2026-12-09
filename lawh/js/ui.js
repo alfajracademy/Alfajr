@@ -624,7 +624,7 @@ window.Lawh = window.Lawh || {};
 
   /* ---------- اللوحات ---------- */
   function closePanels() {
-    ['quran', 'image', 'card', 'noor', 'stamps', 'menu'].forEach(function (k) {
+    ['quran', 'image', 'card', 'noor', 'stamps', 'live', 'menu'].forEach(function (k) {
       $('panel-' + k).hidden = true;
     });
     document.querySelectorAll('[data-panel]').forEach(function (b) { b.classList.remove('is-active'); });
