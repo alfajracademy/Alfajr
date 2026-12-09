@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#04160f">
+<meta name="description" content="لوح الفجر — سبورة إلكترونية للشرح من أكاديمية الفجر. اكتب، أضف آية بالصوت، واشرح من أي متصفح.">
+<title>لوح الفجر — سبورة الشرح</title>
+<link rel="icon" href="assets/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/favicon.png">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ===== شريط علوي ===== -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge"><img src="assets/alfajr-logo.png" alt="شعار أكاديمية الفجر"></span>
+      <div class="brand-text">
+        <h1>لوح الفجر</h1>
+        <p>أكاديمية الفجر</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <div class="timer-chip" id="timerChip" hidden>
+        <span id="timerDisplay">00:00</span>
+        <button type="button" class="mini" id="timerToggle" aria-label="تشغيل المؤقت">▶</button>
+        <button type="button" class="mini" id="timerReset" aria-label="تصفير المؤقت">↺</button>
+        <button type="button" class="mini" id="timerClose" aria-label="إغلاق المؤقت">✕</button>
+      </div>
+      <button type="button" class="top-btn" id="btnTimer" title="مؤقت الحصة">◷ <span>مؤقت</span></button>
+      <button type="button" class="top-btn" id="btnPresent" title="وضع الشرح على الهاتف">⤢ <span>وضع الشرح</span></button>
+      <button type="button" class="top-btn" id="btnMenu" title="القائمة">☰ <span>المزيد</span></button>
+    </div>
+  </header>
+
+  <!-- ===== مسرح السبورة ===== -->
+  <main class="stage" id="stage">
+    <canvas id="board"></canvas>
+    <canvas id="overlay"></canvas>
+    <div class="saved-hint" id="savedHint" aria-live="polite"></div>
+
+    <!-- شريط الأدوات -->
+    <div class="rail" id="rail" role="toolbar" aria-label="أدوات الرسم">
+      <button type="button" class="tool" data-tool="move" title="تحريك العناصر">✥<span>تحريك</span></button>
+      <button type="button" class="tool is-active" data-tool="pen" title="قلم">✎<span>قلم</span></button>
+      <button type="button" class="tool" data-tool="highlighter" title="تظليل">▤<span>تظليل</span></button>
+      <button type="button" class="tool" data-tool="eraser" title="ممحاة">⌫<span>ممحاة</span></button>
+      <button type="button" class="tool" data-tool="laser" title="مؤشر ليزر">◉<span>ليزر</span></button>
+      <button type="button" class="tool" data-tool="text" title="نص">T<span>نص</span></button>
+      <button type="button" class="tool" data-tool="arrow" title="سهم">↖<span>سهم</span></button>
+      <button type="button" class="tool" data-tool="rect" title="مستطيل">▭<span>مستطيل</span></button>
+      <div class="rail-sep"></div>
+      <button type="button" class="tool" data-panel="quran" title="آية من المصحف">۞<span>آية</span></button>
+      <button type="button" class="tool" data-panel="image" title="صورة من الجهاز">▦<span>صورة</span></button>
+      <button type="button" class="tool" data-panel="card" title="بطاقة حرف أو كلمة">أ<span>بطاقة</span></button>
+      <button type="button" class="tool" data-panel="stamps" title="أختام التشجيع">★<span>أختام</span></button>
+      <div class="rail-sep"></div>
+      <button type="button" class="tool" id="btnUndo" title="تراجع">↶<span>تراجع</span></button>
+      <button type="button" class="tool" id="btnRedo" title="إعادة">↷<span>إعادة</span></button>
+    </div>
+
+    <!-- لوحة الألوان والأحجام -->
+    <div class="palette" id="palette">
+      <div class="swatches" id="swatches"></div>
+      <div class="sizes" id="sizes"></div>
+    </div>
+
+    <!-- شريط العنصر المحدد -->
+    <div class="selbar" id="selbar" hidden>
+      <button type="button" data-sel="play" id="selPlay">▶ تلاوة</button>
+      <button type="button" data-sel="bigger">A+</button>
+      <button type="button" data-sel="smaller">A−</button>
+      <button type="button" data-sel="front">للأمام</button>
+      <button type="button" data-sel="del">حذف</button>
+    </div>
+
+    <!-- لوحة الآية -->
+    <section class="panel" id="panel-quran" hidden>
+      <header class="panel-head">
+        <h2>آية من المصحف</h2>
+        <button type="button" class="panel-close" data-close>✕</button>
+      </header>
+      <div class="panel-body">
+        <div class="qmodes" id="qmodeTabs">
+          <button type="button" data-qmode="ayah" class="is-active">آية</button>
+          <button type="button" data-qmode="range">نطاق آيات</button>
+          <button type="button" data-qmode="surah">سورة</button>
+          <button type="button" data-qmode="page">صفحة مصحف</button>
+        </div>
+        <label class="field" id="fieldSurah">
+          <span>السورة</span>
+          <select id="surahSelect"></select>
+        </label>
+        <div class="field-row" id="fieldAyahRange">
+          <label class="field">
+            <span id="fromLabel">رقم الآية</span>
+            <input id="ayahNumber" type="number" min="1" value="1" inputmode="numeric">
+          </label>
+          <label class="field" id="fieldTo">
+            <span>إلى آية</span>
+            <input id="ayahTo" type="number" min="1" value="1" inputmode="numeric">
+          </label>
+        </div>
+        <label class="field" id="fieldPage">
+          <span>رقم الصفحة (١ – ٦٠٤)</span>
+          <input id="pageNumber" type="number" min="1" max="604" value="1" inputmode="numeric">
+        </label>
+        <div class="ayah-preview" id="ayahPreview">اختر السورة ورقم الآية.</div>
+        <div class="panel-actions">
+          <button type="button" class="btn gold" id="btnInsertAyah">أضف للسبورة</button>
+          <button type="button" class="btn ghost" id="btnInsertAyahAudio">أضف + شغّل التلاوة</button>
+        </div>
+        <p class="hint">النص والتلاوة من api.alquran.cloud، وصور صفحات المصحف المدني (٦٠٤ صفحة) من نسخة KFGQPC V4. تحتاج إنترنت وقت الإضافة.</p>
+      </div>
+    </section>
+
+    <!-- لوحة الصورة -->
+    <section class="panel" id="panel-image" hidden>
+      <header class="panel-head">
+        <h2>صورة من الجهاز</h2>
+        <button type="button" class="panel-close" data-close>✕</button>
+      </header>
+      <div class="panel-body">
+        <label class="dropzone" for="imageInput">
+          <strong>اختر صورة</strong>
+          <span>من معرض الهاتف أو من ملفات اللابتوب</span>
+        </label>
+        <input id="imageInput" type="file" accept="image/*" hidden>
+        <p class="hint">الصورة تنزل في وسط السبورة، وتقدر تسحبها وتكبّرها بإيدك.</p>
+      </div>
+    </section>
+
+    <!-- لوحة البطاقة -->
+    <section class="panel" id="panel-card" hidden>
+      <header class="panel-head">
+        <h2>بطاقة حرف أو كلمة</h2>
+        <button type="button" class="panel-close" data-close>✕</button>
+      </header>
+      <div class="panel-body">
+        <label class="field">
+          <span>الحرف أو الكلمة</span>
+          <input id="cardText" type="text" value="بِسْمِ" maxlength="40">
+        </label>
+        <div class="chips" id="cardPresets">
+          <button type="button" data-card="بِسْمِ">بِسْمِ</button>
+          <button type="button" data-card="أ">أ</button>
+          <button type="button" data-card="بَ">بَ</button>
+          <button type="button" data-card="مُحَمَّد">مُحَمَّد</button>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn gold" id="btnInsertCard">أضف البطاقة</button>
+        </div>
+        <p class="hint">بطاقة كبيرة واضحة لتعليم القراءة، تتحرك وتكبر على السبورة.</p>
+      </div>
+    </section>
+
+    <!-- لوحة الأختام -->
+    <section class="panel" id="panel-stamps" hidden>
+      <header class="panel-head">
+        <h2>أختام التشجيع</h2>
+        <button type="button" class="panel-close" data-close>✕</button>
+      </header>
+      <div class="panel-body">
+        <div class="stamp-grid" id="stampGrid">
+          <button type="button" data-stamp="أحسنت">أحسنت</button>
+          <button type="button" data-stamp="ممتاز">ممتاز</button>
+          <button type="button" data-stamp="حفظ متقن">حفظ متقن</button>
+        </div>
+        <p class="hint">الختم ينزل في وسط الشاشة، وتقدر تحرّكه.</p>
+      </div>
+    </section>
+
+    <!-- قائمة المزيد -->
+    <section class="panel" id="panel-menu" hidden>
+      <header class="panel-head">
+        <h2>المزيد</h2>
+        <button type="button" class="panel-close" data-close>✕</button>
+      </header>
+      <div class="panel-body">
+        <button type="button" class="btn line" id="btnClearPage">مسح الصفحة الحالية</button>
+        <button type="button" class="btn line" id="btnFitMenu">ملاءمة السبورة للشاشة</button>
+        <button type="button" class="btn line" id="btnExportPng">حفظ الصفحة كصورة PNG</button>
+        <button type="button" class="btn line" id="btnExportAll">حفظ كل الصفحات كصور</button>
+        <button type="button" class="btn line" id="btnExportJson">تصدير ملف السبورة (نسخة احتياطية)</button>
+        <label class="btn line file-label">
+          استيراد ملف سبورة
+          <input id="importJson" type="file" accept="application/json,.json" hidden>
+        </label>
+        <button type="button" class="btn line danger" id="btnResetAll">بدء سبورة جديدة (حذف المحفوظ)</button>
+        <div class="about">
+          <strong>لوح الفجر</strong>
+          <span>أكاديمية الفجر — للتواصل: <a href="tel:+201133161180" dir="ltr">+20 11 33161180</a></span>
+          <span class="muted">السبورة تُحفظ في هذا المتصفح فقط، ولا يوجد تسجيل ولا تتبّع.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- محرر النص العائم -->
+    <div class="text-editor" id="textEditor" hidden>
+      <textarea id="textInput" rows="1" placeholder="اكتب هنا…"></textarea>
+      <div class="text-editor-actions">
+        <button type="button" class="btn gold small" id="textDone">تم</button>
+        <button type="button" class="btn ghost small" id="textCancel">إلغاء</button>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" hidden></div>
+  </main>
+
+  <!-- ===== شريط سفلي ===== -->
+  <footer class="bottombar">
+    <div class="pages">
+      <button type="button" class="pg-btn" id="pagePrev" title="الصفحة السابقة">›</button>
+      <span class="pg-count"><b id="pageNum">1</b> / <span id="pageTotal">1</span></span>
+      <button type="button" class="pg-btn" id="pageNext" title="الصفحة التالية">‹</button>
+    </div>
+    <div class="page-actions">
+      <button type="button" class="pg-btn wide" id="pageAdd">+ صفحة</button>
+      <button type="button" class="pg-btn wide" id="pageFit">ملاءمة الشاشة</button>
+    </div>
+  </footer>
+</div>
+
+<audio id="reciter" preload="none"></audio>
+
+<script src="js/state.js"></script>
+<script src="js/quran.js"></script>
+<script src="js/render.js"></script>
+<script src="js/board.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
