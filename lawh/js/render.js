@@ -151,7 +151,9 @@ window.Lawh = window.Lawh || {};
     var cells = words.map(function (w, i) {
       var col = i % cols, row = Math.floor(i / cols);
       var tw = ctx.measureText(w).width;
-      var fs = tw > cellW ? Math.max(10, size * cellW / tw) : size;
+      // نسيب ٦٪ هامش: امتداد الحركات والمدّات في خط القرآن بيزيد عن عرض القياس
+      var fit = cellW * 0.94;
+      var fs = tw > fit ? Math.max(10, size * fit / tw) : size;
       return {
         text: w,
         dx: o.w - pad - cellW / 2 - col * (cellW + gap),
@@ -921,7 +923,15 @@ window.Lawh = window.Lawh || {};
       Render.resize();
       window.addEventListener('resize', Render.resize);
       if (document.fonts && document.fonts.ready) {
-        document.fonts.ready.then(function () { Render.redraw(); });
+        // القياسات اللي اتعملت قبل ما الخطوط تتحمل بتطلع غلط (الخط البديل أضيق)،
+        // فبنمسح الكاش بتاع كل بلوك درس ونعيد الرسم بعد ما الخطوط تجهز.
+        document.fonts.ready.then(function () {
+          try {
+            var objs = (L.State && L.State.objects) ? L.State.objects() : [];
+            objs.forEach(function (o) { delete o._m; delete o._mk; });
+          } catch (e) {}
+          Render.redraw();
+        });
       }
     },
 
