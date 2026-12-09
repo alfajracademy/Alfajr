@@ -1,0 +1,596 @@
+/* لوح الفجر — الملف ٧: الجلسة المباشرة
+   الأستاذ يفتح جلسة بكود سرّي، الطالب يدخل بالرابط ويكتب بالقلم بس.
+   الرسم بيتبعت لحظيًا، واللوح (الآيات والدروس) بيتشاف عند الطالب للقراءة فقط. */
+(function (L) {
+  'use strict';
+
+  var SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
+
+  /* إعدادات مشروع Firebase اللي مصطفى عمله (alfajr-lawh) */
+  var CFG = {
+    apiKey: 'AIzaSyApTsDrnlFwOMMo6afSuwp1Qbf7vfF-L9M',
+    authDomain: 'alfajr-lawh.firebaseapp.com',
+    databaseURL: 'https://alfajr-lawh-default-rtdb.europe-west1.firebasedatabase.app',
+    projectId: 'alfajr-lawh',
+    storageBucket: 'alfajr-lawh.firebasestorage.app',
+    messagingSenderId: '552173476925',
+    appId: '1:552173476925:web:4fb5f7f1ee003acf499e54'
+  };
+
+  var ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+  var MAX_POINTS = 160;
+
+  var Live = {
+    role: null,          /* 'teacher' | 'student' */
+    code: null,
+    uid: null,
+    teacherUid: null,
+    paused: false,
+    members: {},
+    remote: {},          /* sid -> {color,width,pts} */
+    own: [],             /* رسم الطالب نفسه */
+    backup: null,
+    mods: null,
+    auth: null,
+    db: null,
+    unsubs: [],
+    canvas: null,
+    ctx: null,
+    drag: null,
+    syncTimer: null,
+    viewTimer: null,
+    lastError: null
+  };
+
+  function $(id) { return document.getElementById(id); }
+
+  /* نفس عرض قلم السبورة */
+  function penWidth() {
+    var sizes = [2.2, 4.2, 7.5];
+    var w = sizes[L.State.sizeIndex] || 4.2;
+    if (document.body.classList.contains('present')) w *= 1.7;
+    return w;
+  }
+  function toast(msg, ms) { if (L.UI && L.UI.toast) L.UI.toast(msg, ms || 3400); }
+
+  /* ---------- تحميل Firebase عند الحاجة فقط ---------- */
+  function loadSDK() {
+    if (Live.mods) return Promise.resolve(Live.mods);
+    return Promise.all([
+      import(SDK + 'firebase-app.js'),
+      import(SDK + 'firebase-auth.js'),
+      import(SDK + 'firebase-database.js')
+    ]).then(function (m) {
+      var app = m[0].initializeApp(CFG);
+      Live.mods = { app: app, a: m[1], d: m[2] };
+      Live.auth = m[1].getAuth(app);
+      Live.db = m[2].getDatabase(app);
+      return Live.mods;
+    });
+  }
+
+  function signIn() {
+    if (Live.auth.currentUser) return Promise.resolve(Live.auth.currentUser);
+    return Live.mods.a.signInAnonymously(Live.auth).then(function (cred) {
+      return cred.user;
+    });
+  }
+
+  function newCode() {
+    var out = '';
+    var buf = new Uint8Array(10);
+    if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(buf);
+    else for (var i = 0; i < buf.length; i++) buf[i] = Math.floor(Math.random() * 256);
+    for (var j = 0; j < buf.length; j++) out += ALPHABET[buf[j] % ALPHABET.length];
+    return out;
+  }
+
+  /* ---------- تنسيق الرسم ---------- */
+  function thin(points) {
+    if (!points || points.length <= MAX_POINTS) return points || [];
+    var step = points.length / MAX_POINTS;
+    var out = [];
+    for (var i = 0; i < MAX_POINTS; i++) out.push(points[Math.floor(i * step)]);
+    out.push(points[points.length - 1]);
+    return out;
+  }
+  function packPts(points) {
+    return points.map(function (p) {
+      return Math.round(p[0]) + ',' + Math.round(p[1]);
+    }).join(' ');
+  }
+  function unpackPts(str) {
+    if (!str) return [];
+    return String(str).split(' ').map(function (pair) {
+      var a = pair.split(',');
+      return [parseFloat(a[0]) || 0, parseFloat(a[1]) || 0];
+    });
+  }
+
+  /* ---------- الرسم على طبقة فوق السبورة ---------- */
+  function fitCanvas() {
+    if (!Live.canvas) return;
+    var stage = $('stage');
+    if (!stage) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    Live.canvas.width = Math.round(stage.clientWidth * dpr);
+    Live.canvas.height = Math.round(stage.clientHeight * dpr);
+  }
+
+  function strokePath(ctx, s) {
+    var pts = s.pts;
+    if (!pts || pts.length < 2) return;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = s.color || '#04160f';
+    ctx.lineWidth = s.width || 3;
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.stroke();
+  }
+
+  function paint() {
+    if (!Live.ctx) return;
+    var v = L.State.view();
+    var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    Live.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    Live.ctx.clearRect(0, 0, Live.canvas.width, Live.canvas.height);
+    Live.ctx.setTransform(dpr * v.scale, 0, 0, dpr * v.scale, dpr * v.tx, dpr * v.ty);
+    var k;
+    for (k in Live.remote) strokePath(Live.ctx, Live.remote[k]);
+    for (k = 0; k < Live.own.length; k++) strokePath(Live.ctx, Live.own[k]);
+    if (Live.drag && Live.drag.pts.length > 1) strokePath(Live.ctx, Live.drag);
+  }
+
+  /* ---------- الإرسال ---------- */
+  function path(suffix) {
+    return 'rooms/' + Live.code + '/' + suffix;
+  }
+
+  function pushStroke(points, color, width) {
+    if (!Live.code || !Live.mods) return;
+    var d = Live.mods.d;
+    var pts = thin(points);
+    if (!pts.length) return;
+    var ref = d.push(d.ref(Live.db, path('strokes')));
+    d.set(ref, {
+      author: Live.uid,
+      color: color,
+      width: width,
+      ts: Date.now(),
+      pts: packPts(pts)
+    }).catch(function () {
+      toast('الرسمة مش اتبعتت — اتأكد من الاتصال بالإنترنت');
+    });
+  }
+
+  function syncBoard(now) {
+    if (Live.role !== 'teacher' || !Live.mods) return;
+    clearTimeout(Live.syncTimer);
+    Live.syncTimer = setTimeout(doSyncBoard, now ? 0 : 500);
+  }
+
+  function doSyncBoard() {
+    if (Live.role !== 'teacher' || !Live.mods) return;
+    var d = Live.mods.d;
+    var objs = L.State.objects().map(function (o) {
+      var c = {}, k;
+      for (k in o) { if (k !== '_m' && k !== '_mk') c[k] = o[k]; }
+      return c;
+    });
+    var json = JSON.stringify(objs);
+    if (json.length > 850000) {
+      toast('اللوح كبير أوي على المشاركة — الطلبة هيشوفوا الرسم بس', 5000);
+      return;
+    }
+    d.set(d.ref(Live.db, path('board')), objs).catch(function () {});
+  }
+
+  function syncView() {
+    if (Live.role !== 'teacher' || !Live.mods) return;
+    clearTimeout(Live.viewTimer);
+    Live.viewTimer = setTimeout(function () {
+      var d = Live.mods.d;
+      var v = L.State.view();
+      d.update(d.ref(Live.db, path('control')), {
+        view: { scale: v.scale, tx: v.tx, ty: v.ty }, ts: Date.now()
+      }).catch(function () {});
+    }, 600);
+  }
+
+  /* ---------- الاستقبال ---------- */
+  function detach() {
+    Live.unsubs.forEach(function (fn) {
+      try { fn(); } catch (e) {}
+    });
+    Live.unsubs = [];
+  }
+
+  function attachListeners() {
+    var d = Live.mods.d, db = Live.db;
+    detach();
+
+    function addStroke(snap) {
+      var v = snap.val();
+      if (!v || v.author === Live.uid) return;
+      Live.remote[snap.key] = { color: v.color, width: v.width, pts: unpackPts(v.pts) };
+      paint();
+    }
+
+    Live.unsubs.push(d.onChildAdded(d.ref(db, path('strokes')), addStroke));
+    Live.unsubs.push(d.onChildChanged(d.ref(db, path('strokes')), addStroke));
+    Live.unsubs.push(d.onChildRemoved(d.ref(db, path('strokes')), function (snap) {
+      delete Live.remote[snap.key];
+      paint();
+    }));
+
+    Live.unsubs.push(d.onValue(d.ref(db, path('members')), function (snap) {
+      Live.members = snap.val() || {};
+      updateCount();
+    }));
+
+    Live.unsubs.push(d.onValue(d.ref(db, path('control')), function (snap) {
+      var c = snap.val() || {};
+      Live.paused = !!c.paused;
+      if (Live.role === 'teacher') renderTeacher();
+      else renderStudentStatus();
+      if (Live.role === 'student' && c.view) {
+        var v = L.State.view();
+        if (Math.abs(v.scale - c.view.scale) > 0.001 ||
+            Math.abs(v.tx - c.view.tx) > 1 || Math.abs(v.ty - c.view.ty) > 1) {
+          v.scale = c.view.scale; v.tx = c.view.tx; v.ty = c.view.ty;
+          L.Render.redraw();
+        }
+      }
+    }));
+
+    if (Live.role === 'student') {
+      Live.unsubs.push(d.onValue(d.ref(db, path('board')), function (snap) {
+        var val = snap.val();
+        var list = [];
+        if (val) {
+          Object.keys(val).sort(function (a, b) { return (+a) - (+b); }).forEach(function (k) {
+            list.push(val[k]);
+          });
+        }
+        L.State.doc.objects = list;
+        L.Render.redraw();
+      }));
+    }
+  }
+
+  /* ---------- الأستاذ ---------- */
+  function startTeacher() {
+    if (Live.role) return;
+    toast('بفتح الجلسة…');
+    loadSDK().then(signIn).then(function (user) {
+      Live.uid = user.uid;
+      Live.code = newCode();
+      var d = Live.mods.d, db = Live.db;
+      return d.set(d.ref(db, path('meta')), {
+        teacher: Live.uid,
+        createdAt: Date.now(),
+        title: 'لوح الفجر'
+      }).then(function () {
+        return d.set(d.ref(db, path('members/' + Live.uid)), true);
+      }).then(function () {
+        return d.set(d.ref(db, path('control')), { paused: false, ts: Date.now() });
+      });
+    }).then(function () {
+      Live.role = 'teacher';
+      Live.teacherUid = Live.uid;
+      Live.remote = {};
+      Live.own = [];
+      document.body.classList.add('is-live');
+      attachListeners();
+      syncBoard(true);
+      renderTeacher();
+      renderTeacherUI();
+      toast('الجلسة فتحت — ابعت الرابط للطلبة');
+    }).catch(function (e) {
+      Live.lastError = String(e && e.message || e);
+      toast('مش قادر أفتح الجلسة: ' + Live.lastError, 6000);
+      renderTeacher();
+    });
+  }
+
+  function newLink() {
+    if (Live.role !== 'teacher') return;
+    var old = Live.code;
+    stop(true);
+    startTeacher();
+    if (old) toast('رابط جديد — الرابط القديم بطّل شغال');
+  }
+
+  function togglePause() {
+    if (Live.role !== 'teacher') return;
+    var d = Live.mods.d;
+    d.update(d.ref(Live.db, path('control')), { paused: !Live.paused, ts: Date.now() })
+      .catch(function () { toast('مش قادر أغيّر الحالة'); });
+  }
+
+  function clearStudents() {
+    if (Live.role !== 'teacher') return;
+    var d = Live.mods.d;
+    d.remove(d.ref(Live.db, path('strokes'))).then(function () {
+      Live.remote = {};
+      paint();
+      toast('رسم الطلبة اتمسح');
+    }).catch(function () {
+      toast('مش قادر أمسح الرسم');
+    });
+  }
+
+  function stop(silent) {
+    if (!Live.role) return;
+    var d = Live.mods, wasStudent = Live.role === 'student';
+    detach();
+    if (d && Live.code && Live.uid) {
+      d.d.remove(d.d.ref(Live.db, path('members/' + Live.uid))).catch(function () {});
+    }
+    Live.role = null;
+    Live.code = null;
+    Live.remote = {};
+    Live.own = [];
+    Live.paused = false;
+    Live.drag = null;
+    document.body.classList.remove('is-live', 'is-live-student');
+    if (wasStudent && Live.backup) {
+      L.State.doc = Live.backup.doc;
+      L.Persist = Live.backup.persist;
+      Live.backup = null;
+      L.State.tool = 'pen';
+      if (L.UI && L.UI.syncTools) L.UI.syncTools();
+    }
+    paint();
+    L.Render.redraw();
+    renderTeacher();
+    renderStudent();
+    if (!silent) toast('الجلسة اتقفلت');
+  }
+
+  /* ---------- الطالب ---------- */
+  function joinAsStudent(code) {
+    code = String(code || '').trim().toLowerCase();
+    if (!code) { toast('اكتب كود الجلسة'); return; }
+    if (Live.role) return;
+    toast('بدخل الجلسة…');
+    loadSDK().then(signIn).then(function (user) {
+      Live.uid = user.uid;
+      Live.code = code;
+      var d = Live.mods.d, db = Live.db;
+      return d.get(d.ref(db, path('meta'))).then(function (snap) {
+        var meta = snap.val();
+        if (!meta || !meta.teacher) throw new Error('مفيش جلسة بالكود ده');
+        Live.teacherUid = meta.teacher;
+        return d.set(d.ref(db, path('members/' + Live.uid)), true);
+      });
+    }).then(function () {
+      Live.role = 'student';
+      Live.backup = { doc: L.State.doc, persist: L.Persist };
+      L.State.doc = { objects: [], view: { scale: 1, tx: 0, ty: 0 } };
+      L.Persist = { schedule: function () {}, saveNow: function () {} };
+      L.State.tool = 'pen';
+      if (L.UI && L.UI.syncTools) L.UI.syncTools();
+      document.body.classList.add('is-live', 'is-live-student');
+      L.Render.redraw();
+      attachListeners();
+      renderStudent();
+      toast('دخلت الجلسة — اكتب بالقلم');
+    }).catch(function (e) {
+      Live.lastError = String(e && e.message || e);
+      toast('مش قادر أدخل: ' + Live.lastError, 6000);
+      renderStudent();
+    });
+  }
+
+  /* رسم الطالب: نمسك المؤشر قبل ما السبورة تشوفه */
+  function onStudentDown(e) {
+    if (Live.role !== 'student') return;
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    var t = e.target;
+    if (t && t.closest && t.closest('.rail,.panel,.topbar,.bottombar,.selbar,.text-editor,.toast,.live-badge,.saved-hint')) return;
+    if (Live.paused) { toast('الأستاذ وقف الرسم مؤقتًا'); return; }
+    e.preventDefault();
+    e.stopPropagation();
+    var st = $('stage').getBoundingClientRect();
+    var w = L.Render.toWorld(e.clientX - st.left, e.clientY - st.top);
+    Live.drag = {
+      color: L.State.color || '#04160f',
+      width: penWidth(),
+      pts: [[w.x, w.y]]
+    };
+    paint();
+    try { $('stage').setPointerCapture(e.pointerId); } catch (err) {}
+  }
+
+  function onStudentMove(e) {
+    if (Live.role !== 'student' || !Live.drag) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var st = $('stage').getBoundingClientRect();
+    var w = L.Render.toWorld(e.clientX - st.left, e.clientY - st.top);
+    var last = Live.drag.pts[Live.drag.pts.length - 1];
+    if (Math.hypot(w.x - last[0], w.y - last[1]) < 1.2) return;
+    Live.drag.pts.push([w.x, w.y]);
+    paint();
+  }
+
+  function onStudentUp(e) {
+    if (Live.role !== 'student' || !Live.drag) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var s = Live.drag;
+    if (s.pts.length === 1) s.pts.push([s.pts[0][0] + 0.6, s.pts[0][1] + 0.6]);
+    Live.own.push({ color: s.color, width: s.width, pts: s.pts });
+    Live.drag = null;
+    pushStroke(s.pts, s.color, s.width);
+    paint();
+    try { $('stage').releasePointerCapture(e.pointerId); } catch (err) {}
+  }
+
+  /* ---------- الواجهة ---------- */
+  function linkFor(code) {
+    return location.origin + location.pathname + '#live=' + code;
+  }
+
+  function updateCount() {
+    var el = $('liveCount');
+    if (!el) return;
+    var n = 0;
+    Object.keys(Live.members || {}).forEach(function (k) {
+      if (k !== Live.teacherUid) n++;
+    });
+    el.textContent = n ? ('معاك في الجلسة ' + n + (n === 1 ? ' طالب' : ' طالب')) : 'مفيش طلبة لسه';
+    var b = $('liveBadge');
+    if (b && Live.role === 'teacher') b.textContent = 'مباشر · ' + n;
+  }
+
+  function renderTeacherUI() {
+    var on = Live.role === 'teacher';
+    var startBtn = $('liveStart');
+    var box = $('liveTeacherOn');
+    if (!startBtn || !box) return;
+    startBtn.hidden = on;
+    box.hidden = !on;
+    if (on) {
+      var inp = $('liveLink');
+      if (inp) inp.value = linkFor(Live.code);
+      var pb = $('livePause');
+      if (pb) pb.textContent = Live.paused ? 'سماح للطلبة بالرسم' : 'وقف رسم الطلبة';
+      updateCount();
+    }
+  }
+
+  function renderTeacher() { renderTeacherUI(); }
+
+  function renderStudentStatus() {
+    var el = $('liveStudentMsg');
+    if (!el) return;
+    if (Live.role !== 'student') {
+      el.textContent = 'محتاج رابط الجلسة من الأستاذ.';
+      return;
+    }
+    el.textContent = Live.paused ? 'الأستاذ وقف الرسم مؤقتًا.' : 'أنت في الجلسة — تقدر ترسم بالقلم.';
+  }
+
+  function renderStudent() {
+    var joined = Live.role === 'student';
+    var jb = $('liveJoin'), lb = $('liveLeave'), ci = $('liveCode');
+    if (jb) jb.hidden = joined;
+    if (lb) lb.hidden = !joined;
+    if (ci) ci.hidden = joined;
+    renderStudentStatus();
+  }
+
+  function badge() {
+    var b = $('liveBadge');
+    if (!b) return;
+    if (!Live.role) { b.hidden = true; return; }
+    b.hidden = false;
+    b.textContent = Live.role === 'teacher' ? 'مباشر · 0' : 'مباشر';
+    if (Live.role === 'teacher') updateCount();
+  }
+
+  /* ---------- التهيئة ---------- */
+  function init() {
+    Live.canvas = $('live');
+    if (!Live.canvas) return;
+    Live.ctx = Live.canvas.getContext('2d');
+    fitCanvas();
+    badge();
+
+    var _resize = L.Render.resize;
+    L.Render.resize = function () {
+      _resize.call(L.Render);
+      fitCanvas();
+      paint();
+    };
+    var _redraw = L.Render.redraw;
+    L.Render.redraw = function () {
+      _redraw.call(L.Render);
+      paint();
+    };
+
+    var _changed = L.State.changed;
+    L.State.changed = function () {
+      var r = _changed.apply(L.State, arguments);
+      if (Live.role === 'teacher') {
+        L.State.objects().forEach(function (o) {
+          if (o && o.type === 'stroke' && !o._bc && o.points && o.points.length > 1) {
+            o._bc = 1;
+            pushStroke(o.points, o.color, o.width);
+          }
+        });
+        syncBoard();
+        syncView();
+      }
+      return r;
+    };
+
+    var stage = $('stage');
+    stage.addEventListener('pointerdown', onStudentDown, true);
+    stage.addEventListener('pointermove', onStudentMove, true);
+    stage.addEventListener('pointerup', onStudentUp, true);
+    stage.addEventListener('pointercancel', onStudentUp, true);
+
+    /* أزرار اللوحة */
+    var on = function (id, fn) {
+      var el = $(id);
+      if (el) el.addEventListener('click', fn);
+    };
+    on('liveStart', startTeacher);
+    on('liveNew', newLink);
+    on('livePause', togglePause);
+    on('liveClear', clearStudents);
+    on('liveEnd', function () { stop(); });
+    on('liveCopy', function () {
+      var inp = $('liveLink');
+      if (!inp) return;
+      inp.select();
+      try {
+        if (navigator.clipboard) navigator.clipboard.writeText(inp.value);
+        else document.execCommand('copy');
+        toast('الرابط اتنسخ');
+      } catch (e) { toast('انسخ الرابط من الخانة'); }
+    });
+    on('liveJoin', function () {
+      var ci = $('liveCode');
+      joinAsStudent(ci ? ci.value : '');
+    });
+    on('liveLeave', function () { stop(); });
+
+    document.querySelectorAll('[data-live-tab]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.querySelectorAll('[data-live-tab]').forEach(function (x) {
+          x.classList.remove('is-active');
+        });
+        b.classList.add('is-active');
+        var which = b.dataset.liveTab;
+        var t = $('liveTeacher'), s = $('liveStudent');
+        if (t) t.hidden = which !== 'teacher';
+        if (s) s.hidden = which !== 'student';
+      });
+    });
+
+    /* رابط الجلسة في العنوان */
+    var m = /#live=([a-z0-9]+)/i.exec(location.hash || '');
+    if (m) {
+      var code = m[1].toLowerCase();
+      var tab = document.querySelector('[data-live-tab="student"]');
+      if (tab) tab.click();
+      joinAsStudent(code);
+    }
+
+    L.Render.redraw();
+  }
+
+  Live.init = init;
+  Live.start = startTeacher;
+  Live.join = joinAsStudent;
+  Live.stop = stop;
+  Live.paint = paint;
+  Live._state = Live;
+  L.Live = Live;
+})(window.Lawh);

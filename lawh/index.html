@@ -41,7 +41,9 @@
   <!-- ===== مسرح السبورة ===== -->
   <main class="stage" id="stage">
     <canvas id="board"></canvas>
+    <canvas id="live"></canvas>
     <canvas id="overlay"></canvas>
+    <div class="live-badge" id="liveBadge" hidden></div>
     <div class="saved-hint" id="savedHint" aria-live="polite"></div>
 
     <!-- شريط الأدوات -->
@@ -60,6 +62,7 @@
       <button type="button" class="tool" data-panel="card" title="بطاقة حرف أو كلمة">أ<span>بطاقة</span></button>
       <button type="button" class="tool" data-panel="noor" title="درس من نور البيان">ن<span>نور البيان</span></button>
       <button type="button" class="tool" data-panel="stamps" title="أختام التشجيع">★<span>أختام</span></button>
+      <button type="button" class="tool" data-panel="live" title="جلسة مباشرة مع الطلبة">◈<span>بث</span></button>
       <div class="rail-sep"></div>
       <button type="button" class="tool" id="btnUndo" title="تراجع">↶<span>تراجع</span></button>
       <button type="button" class="tool" id="btnRedo" title="إعادة">↷<span>إعادة</span></button>
@@ -194,6 +197,53 @@
       </div>
     </section>
 
+    <!-- لوحة الجلسة المباشرة -->
+    <section class="panel" id="panel-live" hidden>
+      <header class="panel-head">
+        <h2>جلسة مباشرة</h2>
+        <button type="button" class="panel-close" data-close>✕</button>
+      </header>
+      <div class="panel-body">
+        <div class="live-tabs">
+          <button type="button" class="live-tab is-active" data-live-tab="teacher">أنا الأستاذ</button>
+          <button type="button" class="live-tab" data-live-tab="student">أنا طالب</button>
+        </div>
+
+        <div id="liveTeacher">
+          <p class="hint">افتح جلسة وابعت الرابط للطلبة. الطالب يشوف اللوح ويكتب بالقلم بس.</p>
+          <button type="button" class="btn gold" id="liveStart">افتح جلسة</button>
+          <div id="liveTeacherOn" hidden>
+            <label class="field">
+              <span>رابط الطلبة (سرّي)</span>
+              <input type="text" id="liveLink" readonly dir="ltr">
+            </label>
+            <div class="panel-actions">
+              <button type="button" class="btn ghost" id="liveCopy">انسخ الرابط</button>
+              <button type="button" class="btn ghost" id="liveNew">رابط جديد</button>
+            </div>
+            <p class="hint" id="liveCount">مفيش طلبة لسه</p>
+            <div class="panel-actions">
+              <button type="button" class="btn ghost" id="livePause">وقف رسم الطلبة</button>
+              <button type="button" class="btn ghost" id="liveClear">امسح رسم الطلبة</button>
+            </div>
+            <button type="button" class="btn danger" id="liveEnd">اقفل الجلسة</button>
+          </div>
+        </div>
+
+        <div id="liveStudent" hidden>
+          <p class="hint" id="liveStudentMsg">محتاج رابط الجلسة من الأستاذ.</p>
+          <label class="field">
+            <span>كود الجلسة</span>
+            <input type="text" id="liveCode" placeholder="مثال: k7m2p9qrs4" dir="ltr" autocomplete="off">
+          </label>
+          <div class="panel-actions">
+            <button type="button" class="btn gold" id="liveJoin">دخول</button>
+            <button type="button" class="btn ghost" id="liveLeave" hidden>خروج من الجلسة</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- قائمة المزيد -->
     <section class="panel" id="panel-menu" hidden>
       <header class="panel-head">
@@ -253,6 +303,7 @@
 <script src="js/board.js"></script>
 <script src="js/stamps.js"></script>
 <script src="js/noor.js"></script>
+<script src="js/live.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/app.js"></script>
 </body>

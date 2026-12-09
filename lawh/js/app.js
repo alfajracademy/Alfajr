@@ -13,6 +13,7 @@
 
     L.Board.init();
     L.UI.init();
+    if (L.Live) L.Live.init();
     L.Render.redraw();
     L.UI.updatePages();
 
