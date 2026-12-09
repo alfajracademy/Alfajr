@@ -219,6 +219,12 @@
     if (!(k > 0)) return null;
     if (k > 1) k = 1;
     var ns = s * k;
+    var MIN = 0.3;
+    if (ns < MIN) {
+      /* مش بنصغّر لدرجة تخلّي اللوح مش مقروء — بنثبت على حد أدنى ونربط على يمين/فوق إطار الأستاذ */
+      ns = MIN;
+      return { scale: ns, tx: sw - (wx + ww) * ns, ty: -wy * ns };
+    }
     return {
       scale: ns,
       tx: -(wx * ns) + (sw - ww * ns) / 2,
@@ -677,7 +683,7 @@
       var pad = 40;
       var sw = (maxX - minX) + pad * 2, sh = (maxY - minY) + pad * 2;
       var scale = Math.min(size.w / sw, size.h / sh, 2);
-      v.scale = Math.max(0.2, scale);
+      v.scale = Math.max(0.3, scale);
       v.tx = (size.w - (maxX - minX) * v.scale) / 2 - minX * v.scale;
       v.ty = (size.h - (maxY - minY) * v.scale) / 2 - minY * v.scale;
     }
