@@ -502,6 +502,7 @@ window.Lawh = window.Lawh || {};
       w: w,
       size: wide ? 24 : 32
     };
+    if (lesson.maxCols) o.maxCols = lesson.maxCols;
     // نوسّط البلوك ونخليه جوه الشاشة
     var bd = L.Render.bounds(o);
     var tl = L.Render.toWorld(0, 0);

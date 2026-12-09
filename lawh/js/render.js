@@ -130,7 +130,7 @@ window.Lawh = window.Lawh || {};
 
   function lessonMetrics(o) {
     var words = o.words || [];
-    var key = 'lesson|' + o.w + '|' + o.size + '|' + words.join('~');
+    var key = 'lesson|' + o.w + '|' + o.size + '|' + (o.maxCols || 5) + '|' + words.join('~');
     if (o._m && o._mk === key) return o._m;
     var ctx = bctx || document.createElement('canvas').getContext('2d');
     var size = o.size || 30;
@@ -138,7 +138,7 @@ window.Lawh = window.Lawh || {};
     var headH = Math.round(size * 2.7);
     var gap = Math.round(size * 0.55);
     var inner = Math.max(80, o.w - pad * 2);
-    var cols = Math.max(1, Math.min(5, Math.floor(inner / (size * 3.2))));
+    var cols = Math.max(1, Math.min(o.maxCols || 5, Math.floor(inner / (size * 3.2))));
     var cellW = (inner - gap * (cols - 1)) / cols;
     var rowH = Math.round(size * 2.1);
     ctx.save();
