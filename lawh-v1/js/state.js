@@ -7,7 +7,7 @@ window.Lawh = window.Lawh || {};
 (function (L) {
   'use strict';
 
-  var STORAGE_KEY = 'lawh.alfajr.doc.v1';
+  var STORAGE_KEY = 'lawh.alfajr.doc.v1-legacy';
   var DOC_VERSION = 1;
   var HISTORY_LIMIT = 40;
 
