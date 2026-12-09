@@ -188,16 +188,42 @@
     d.set(d.ref(Live.db, path('control/board')), objs).catch(function () {});
   }
 
-  function syncView() {
+  function syncView(now) {
     if (Live.role !== 'teacher' || !Live.mods) return;
     clearTimeout(Live.viewTimer);
     Live.viewTimer = setTimeout(function () {
       var d = Live.mods.d;
       var v = L.State.view();
+      var st = $('stage');
       d.update(d.ref(Live.db, path('control')), {
-        view: { scale: v.scale, tx: v.tx, ty: v.ty }, ts: Date.now()
+        view: {
+          scale: v.scale, tx: v.tx, ty: v.ty,
+          vw: st ? st.clientWidth : 0, vh: st ? st.clientHeight : 0
+        },
+        ts: Date.now()
       }).catch(function () {});
-    }, 600);
+    }, now ? 0 : 600);
+  }
+
+  /* الشاشة الصغيرة بتشوف جزء من السبورة — بنحسب الإطار اللي الأستاذ شايفه
+     وبنحطه على شاشة الطالب كله، عشان اللي بيتكتب بره مدى الموبايل يبان */
+  function fitToTeacherView(cv) {
+    var st = $('stage');
+    if (!st || !cv || !cv.vw || !cv.vh) return null;
+    var sw = st.clientWidth, sh = st.clientHeight;
+    var s = cv.scale || 1;
+    if (!sw || !sh || s <= 0) return null;
+    var wx = -cv.tx / s, wy = -cv.ty / s;
+    var ww = cv.vw / s, wh = cv.vh / s;
+    var k = Math.min(sw / ww, sh / wh);
+    if (!(k > 0)) return null;
+    if (k > 1) k = 1;
+    var ns = s * k;
+    return {
+      scale: ns,
+      tx: -(wx * ns) + (sw - ww * ns) / 2,
+      ty: -(wy * ns) + (sh - wh * ns) / 2
+    };
   }
 
   /* ---------- الاستقبال ---------- */
@@ -215,8 +241,27 @@
     function addStroke(snap) {
       var v = snap.val();
       if (!v || v.author === Live.uid) return;
-      Live.remote[snap.key] = { color: v.color, width: v.width, pts: unpackPts(v.pts) };
+      var pts = unpackPts(v.pts);
+      Live.remote[snap.key] = { color: v.color, width: v.width, pts: pts };
       paint();
+      if (Live.role === 'teacher') warnIfOffView(pts);
+    }
+
+    /* لو طالب رسم بره الجزء اللي الأستاذ شايفه على شاشة صغيرة، نقوله مرة واحدة */
+    function warnIfOffView(pts) {
+      if (Live.offViewWarned || !pts || !pts.length) return;
+      var st = $('stage');
+      if (!st) return;
+      var v = L.State.view();
+      var x0 = -v.tx / v.scale, y0 = -v.ty / v.scale;
+      var x1 = x0 + st.clientWidth / v.scale, y1 = y0 + st.clientHeight / v.scale;
+      var inside = 0;
+      for (var i = 0; i < pts.length; i++) {
+        if (pts[i][0] >= x0 && pts[i][0] <= x1 && pts[i][1] >= y0 && pts[i][1] <= y1) inside++;
+      }
+      if (inside) return;
+      Live.offViewWarned = 1;
+      toast('الطالب رسم بره الجزء الظاهر من السبورة — اضغط «ملاءمة» عشان تشوفه', 6000);
     }
 
     Live.unsubs.push(d.onChildAdded(d.ref(db, path('strokes')), addStroke));
@@ -244,10 +289,11 @@
         }
       }
       if (Live.role === 'student' && c.view) {
+        var want = fitToTeacherView(c.view) || { scale: c.view.scale, tx: c.view.tx, ty: c.view.ty };
         var v = L.State.view();
-        if (Math.abs(v.scale - c.view.scale) > 0.001 ||
-            Math.abs(v.tx - c.view.tx) > 1 || Math.abs(v.ty - c.view.ty) > 1) {
-          v.scale = c.view.scale; v.tx = c.view.tx; v.ty = c.view.ty;
+        if (Math.abs(v.scale - want.scale) > 0.001 ||
+            Math.abs(v.tx - want.tx) > 1 || Math.abs(v.ty - want.ty) > 1) {
+          v.scale = want.scale; v.tx = want.tx; v.ty = want.ty;
           L.Render.redraw();
         }
       }
@@ -290,9 +336,13 @@
       Live.teacherUid = Live.uid;
       Live.remote = {};
       Live.own = [];
+      Live.offViewWarned = 0;
       document.body.classList.add('is-live');
       attachListeners();
+      /* على الموبايل السبورة أوسع من الشاشة — نظبط المقاس عشان الطلبة يشوفوا اللوح كله */
+      if (window.innerWidth <= 720 && L.Board && L.Board.fit) { try { L.Board.fit(); } catch (e) {} }
       syncBoard(true);
+      syncView(true);
       renderTeacher();
       renderTeacherUI();
       toast('الجلسة فتحت — ابعت الرابط للطلبة');
@@ -521,6 +571,7 @@
       _resize.call(L.Render);
       fitCanvas();
       paint();
+      if (Live.role === 'teacher') syncView();
     };
     var _redraw = L.Render.redraw;
     L.Render.redraw = function () {
@@ -601,11 +652,47 @@
     L.Render.redraw();
   }
 
+  /* ---------- ملاءمة الشاشة أثناء الجلسة ----------
+     بتضم رسم الطلبة اللي لسه على طبقة الجلسة (مش جزء من اللوح) */
+  function fitAll() {
+    var size = L.Render.size();
+    var v = L.State.view();
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    L.State.objects().forEach(function (o) {
+      var b = L.Render.bounds(o);
+      if (!b) return;
+      minX = Math.min(minX, b.x); minY = Math.min(minY, b.y);
+      maxX = Math.max(maxX, b.x + b.w); maxY = Math.max(maxY, b.y + b.h);
+    });
+    Object.keys(Live.remote || {}).forEach(function (k) {
+      var pts = Live.remote[k].pts || [];
+      for (var i = 0; i < pts.length; i++) {
+        minX = Math.min(minX, pts[i][0]); minY = Math.min(minY, pts[i][1]);
+        maxX = Math.max(maxX, pts[i][0]); maxY = Math.max(maxY, pts[i][1]);
+      }
+    });
+    if (!isFinite(minX) || maxX <= minX || maxY <= minY) {
+      v.scale = 1; v.tx = 0; v.ty = 0;
+    } else {
+      var pad = 40;
+      var sw = (maxX - minX) + pad * 2, sh = (maxY - minY) + pad * 2;
+      var scale = Math.min(size.w / sw, size.h / sh, 2);
+      v.scale = Math.max(0.2, scale);
+      v.tx = (size.w - (maxX - minX) * v.scale) / 2 - minX * v.scale;
+      v.ty = (size.h - (maxY - minY) * v.scale) / 2 - minY * v.scale;
+    }
+    L.Render.redraw();
+    paint();
+    if (Live.role === 'teacher') { syncBoard(); syncView(true); }
+    if (L.Persist) L.Persist.schedule();
+  }
+
   Live.init = init;
   Live.start = startTeacher;
   Live.join = joinAsStudent;
   Live.stop = stop;
   Live.paint = paint;
+  Live.fitAll = fitAll;
   Live._state = Live;
   L.Live = Live;
 })(window.Lawh);

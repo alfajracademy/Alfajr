@@ -448,7 +448,8 @@ body.present .saved-hint{bottom:calc(266px + var(--safe-b))}
   .tool{width:46px;min-height:44px;font-size:17px;flex:0 0 46px}
   .tool span{font-size:9px}
   .rail-sep{display:none}
-  #pageFit{display:none}
+  #pageFit{font-size:11px;padding:0 9px}
+  .live-badge{top:58px;left:10px;font-size:11px;padding:3px 10px}
   .toast{bottom:calc(126px + var(--safe-b))}
   .saved-hint{bottom:calc(126px + var(--safe-b))}
 

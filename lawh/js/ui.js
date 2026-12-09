@@ -928,8 +928,18 @@ window.Lawh = window.Lawh || {};
       L.Render.redraw();
       UI.updatePages();
     });
-    $('pageFit').addEventListener('click', function () { L.Board.fit(); });
-    $('btnFitMenu').addEventListener('click', function () { L.Board.fit(); closePanels(); });
+    var doFit = function () {
+      if (L.Live && L.Live.role === 'teacher' && L.Live.fitAll) L.Live.fitAll();
+      else L.Board.fit();
+    };
+    $('pageFit').addEventListener('click', doFit);
+    var fitLabel = function () {
+      var b = $('pageFit');
+      if (b) b.textContent = window.innerWidth <= 720 ? 'ملاءمة' : 'ملاءمة الشاشة';
+    };
+    fitLabel();
+    window.addEventListener('resize', fitLabel);
+    $('btnFitMenu').addEventListener('click', function () { doFit(); closePanels(); });
 
     if (!audioEl) audioEl = $('reciter');
     audioEl.addEventListener('ended', function () { if (Play.obj) Play.startNext(); });
