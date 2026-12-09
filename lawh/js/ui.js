@@ -528,6 +528,8 @@ window.Lawh = window.Lawh || {};
         size: wide ? 24 : 32
       };
       if (lesson.maxCols) o.maxCols = lesson.maxCols;
+      // شبكة عريضة (٦ أعمدة أو أكتر) محتاجة كارت أوسع، وإلا الخانات بتتزنق
+      if (lesson.maxCols >= 6 && !wide) o.w = Math.max(680, Math.round(lesson.maxCols * 32 * 3.2 + 110));
     }
     // نوسّط البلوك ونخليه جوه الشاشة
     var bd = L.Render.bounds(o);
