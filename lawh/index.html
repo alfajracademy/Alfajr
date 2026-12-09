@@ -58,6 +58,7 @@
       <button type="button" class="tool" data-panel="quran" title="آية من المصحف">۞<span>آية</span></button>
       <button type="button" class="tool" data-panel="image" title="صورة من الجهاز">▦<span>صورة</span></button>
       <button type="button" class="tool" data-panel="card" title="بطاقة حرف أو كلمة">أ<span>بطاقة</span></button>
+      <button type="button" class="tool" data-panel="noor" title="درس من نور البيان">ن<span>نور البيان</span></button>
       <button type="button" class="tool" data-panel="stamps" title="أختام التشجيع">★<span>أختام</span></button>
       <div class="rail-sep"></div>
       <button type="button" class="tool" id="btnUndo" title="تراجع">↶<span>تراجع</span></button>
@@ -166,12 +167,30 @@
         <button type="button" class="panel-close" data-close>✕</button>
       </header>
       <div class="panel-body">
-        <div class="stamp-grid" id="stampGrid">
-          <button type="button" data-stamp="أحسنت">أحسنت</button>
-          <button type="button" data-stamp="ممتاز">ممتاز</button>
-          <button type="button" data-stamp="حفظ متقن">حفظ متقن</button>
+        <h4 class="stamp-head">عربي</h4>
+        <div class="stamp-grid" id="stampGridAr"></div>
+        <h4 class="stamp-head">English</h4>
+        <div class="stamp-grid stamp-grid-en" id="stampGridEn" dir="ltr"></div>
+        <p class="hint">الختم ينزل في وسط الشاشة، وتقدر تحرّكه وتكبّره.</p>
+      </div>
+    </section>
+
+    <!-- لوحة نور البيان -->
+    <section class="panel" id="panel-noor" hidden>
+      <header class="panel-head">
+        <h2>نور البيان</h2>
+        <button type="button" class="panel-close" data-close>✕</button>
+      </header>
+      <div class="panel-body">
+        <label class="field">
+          <span>اختار الدرس</span>
+          <select id="noorLesson"></select>
+        </label>
+        <div class="noor-words" id="noorWords"></div>
+        <div class="panel-actions">
+          <button type="button" class="btn gold" id="btnInsertNoor">أضف الدرس كله</button>
         </div>
-        <p class="hint">الختم ينزل في وسط الشاشة، وتقدر تحرّكه.</p>
+        <p class="hint">اضغط على كلمة عشان تنزلها لوحدها، أو سيب كل حاجة من غير تحديد والزر هينزل الدرس كله.</p>
       </div>
     </section>
 
@@ -232,6 +251,8 @@
 <script src="js/quran.js"></script>
 <script src="js/render.js"></script>
 <script src="js/board.js"></script>
+<script src="js/stamps.js"></script>
+<script src="js/noor.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/app.js"></script>
 </body>

@@ -120,6 +120,91 @@ window.Lawh = window.Lawh || {};
     return m;
   }
 
+  /* ---------- بلوك درس (نور البيان) ---------- */
+  var AR_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+  function arNum(n) {
+    return String(n).split('').map(function (d) {
+      return AR_DIGITS[+d] !== undefined ? AR_DIGITS[+d] : d;
+    }).join('');
+  }
+
+  function lessonMetrics(o) {
+    var words = o.words || [];
+    var key = 'lesson|' + o.w + '|' + o.size + '|' + words.join('~');
+    if (o._m && o._mk === key) return o._m;
+    var ctx = bctx || document.createElement('canvas').getContext('2d');
+    var size = o.size || 30;
+    var pad = Math.round(size * 1.1);
+    var headH = Math.round(size * 2.7);
+    var gap = Math.round(size * 0.55);
+    var inner = Math.max(80, o.w - pad * 2);
+    var cols = Math.max(1, Math.min(5, Math.floor(inner / (size * 3.2))));
+    var cellW = (inner - gap * (cols - 1)) / cols;
+    var rowH = Math.round(size * 2.1);
+    ctx.save();
+    ctx.font = size + 'px ' + FONT_QURAN;
+    var cells = words.map(function (w, i) {
+      var col = i % cols, row = Math.floor(i / cols);
+      var tw = ctx.measureText(w).width;
+      var fs = tw > cellW ? Math.max(10, size * cellW / tw) : size;
+      return {
+        text: w,
+        dx: o.w - pad - cellW / 2 - col * (cellW + gap),
+        dy: headH + rowH * row + rowH / 2,
+        fs: fs
+      };
+    });
+    ctx.restore();
+    var rows = Math.ceil(words.length / cols);
+    var m = { pad: pad, headH: headH, rowH: rowH, cols: cols, cells: cells,
+              h: headH + rows * rowH + pad };
+    o._m = m;
+    o._mk = key;
+    return m;
+  }
+
+  function drawLesson(ctx, o) {
+    var m = lessonMetrics(o);
+    ctx.save();
+    ctx.fillStyle = 'rgba(248,243,231,0.97)';
+    ctx.strokeStyle = 'rgba(201,154,59,0.8)';
+    ctx.lineWidth = 2;
+    roundRect(ctx, o.x, o.y, o.w, m.h, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#c99a3b';
+    roundRect(ctx, o.x + o.w - 6, o.y + 12, 4, m.h - 24, 2);
+    ctx.fill();
+    ctx.fillStyle = '#0b4a33';
+    ctx.font = '700 ' + Math.round((o.size || 30) * 0.72) + 'px ' + "'Reem Kufi', " + FONT_UI;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.direction = 'rtl';
+    ctx.fillText(o.title || '', o.x + (o.w - m.pad) / 2, o.y + m.headH * 0.5);
+    if (o.page) {
+      ctx.fillStyle = 'rgba(11,74,51,0.45)';
+      ctx.font = Math.round((o.size || 30) * 0.5) + 'px ' + "'Reem Kufi', " + FONT_UI;
+      ctx.textAlign = 'right';
+      ctx.fillText('ص ' + arNum(o.page), o.x + m.pad + (o.size || 30) * 1.2, o.y + m.headH * 0.5);
+      ctx.textAlign = 'center';
+    }
+    ctx.strokeStyle = 'rgba(201,154,59,0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(o.x + m.pad, o.y + m.headH * 0.82);
+    ctx.lineTo(o.x + o.w - m.pad, o.y + m.headH * 0.82);
+    ctx.stroke();
+    ctx.fillStyle = '#10231b';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.direction = 'rtl';
+    m.cells.forEach(function (c) {
+      ctx.font = c.fs + 'px ' + FONT_QURAN;
+      ctx.fillText(c.text, o.x + c.dx, o.y + c.dy);
+    });
+    ctx.restore();
+  }
+
   function cardMetrics(obj) {
     var ctx = bctx || document.createElement('canvas').getContext('2d');
     ctx.font = '700 ' + obj.size + 'px ' + FONT_QURAN;
@@ -531,14 +616,23 @@ window.Lawh = window.Lawh || {};
     ctx.restore();
   }
 
+  var LATIN_RE = /[A-Za-z]/;
+
+  function stampFont(o) {
+    return LATIN_RE.test(o.text || '')
+      ? "'Tajawal',system-ui,-apple-system,'Segoe UI',sans-serif"
+      : "'Reem Kufi', " + FONT_UI;
+  }
+
   function drawStamp(ctx, o) {
+    var latin = LATIN_RE.test(o.text || '');
     ctx.save();
     ctx.translate(o.x, o.y);
     ctx.rotate(-0.04);
-    ctx.font = '700 ' + o.size + 'px ' + "'Reem Kufi', " + FONT_UI;
+    ctx.font = '700 ' + o.size + 'px ' + stampFont(o);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.direction = 'rtl';
+    ctx.direction = latin ? 'ltr' : 'rtl';
     var tw = ctx.measureText(o.text).width;
     var w = tw + o.size * 1.5, h = o.size * 1.9;
     ctx.strokeStyle = '#c99a3b';
@@ -571,6 +665,7 @@ window.Lawh = window.Lawh || {};
   function drawObject(ctx, o, redrawAll) {
     switch (o.type) {
       case 'stroke': drawStroke(ctx, o); break;
+      case 'lesson': drawLesson(ctx, o); break;
       case 'rect':
         ctx.save();
         ctx.strokeStyle = o.color; ctx.lineWidth = o.width;
@@ -632,13 +727,14 @@ window.Lawh = window.Lawh || {};
       if (o.mode === 'page') return { x: o.x, y: o.y, w: o.w, h: pageHeight(o) };
       return { x: o.x, y: o.y, w: o.w, h: quranMetrics(o).h };
     }
+    if (o.type === 'lesson') return { x: o.x, y: o.y, w: o.w, h: lessonMetrics(o).h };
     if (o.type === 'card') {
       var cm = cardMetrics(o);
       return { x: o.x, y: o.y, w: cm.w, h: cm.h };
     }
     if (o.type === 'stamp') {
       var ctx2 = bctx || document.createElement('canvas').getContext('2d');
-      ctx2.font = '700 ' + o.size + 'px ' + "'Reem Kufi', sans-serif";
+      ctx2.font = '700 ' + o.size + 'px ' + stampFont(o);
       var tw = ctx2.measureText(o.text).width + o.size * 1.5;
       return { x: o.x - tw / 2, y: o.y - o.size * 0.95, w: tw, h: o.size * 1.9 };
     }

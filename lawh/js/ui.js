@@ -403,6 +403,136 @@ window.Lawh = window.Lawh || {};
     closePanels();
   }
 
+  /* قايمة الأختام من js/stamps.js — عربي وإنجليزي */
+  function stampButton(text) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('data-stamp', text);
+    b.textContent = text;
+    b.addEventListener('click', function () { insertStamp(text); });
+    return b;
+  }
+
+  function renderStamps() {
+    var list = (L.Stamps && L.Stamps.ar) ? L.Stamps : { ar: ['أحسنت'], en: [] };
+    var arBox = $('stampGridAr'), enBox = $('stampGridEn');
+    if (arBox) {
+      arBox.innerHTML = '';
+      list.ar.forEach(function (t) { arBox.appendChild(stampButton(t)); });
+    }
+    if (enBox) {
+      enBox.innerHTML = '';
+      (list.en || []).forEach(function (t) { enBox.appendChild(stampButton(t)); });
+    }
+  }
+
+  /* ---------- نور البيان ---------- */
+  var noorPicked = [];
+
+  function noorLesson() {
+    var lessons = (L.Noor && L.Noor.lessons) || [];
+    var sel = $('noorLesson');
+    var id = sel && sel.value;
+    return lessons.filter(function (l) { return l.id === id; })[0] || lessons[0];
+  }
+
+  function renderNoor() {
+    var lessons = (L.Noor && L.Noor.lessons) || [];
+    var sel = $('noorLesson');
+    if (!sel) return;
+    if (!sel.options.length) {
+      lessons.forEach(function (l) {
+        var o = document.createElement('option');
+        o.value = l.id;
+        o.textContent = l.title + (l.page ? ' — ص' + arNum(l.page) : '');
+        sel.appendChild(o);
+      });
+      sel.addEventListener('change', function () { noorPicked = []; renderNoorWords(); });
+    }
+    renderNoorWords();
+  }
+
+  function renderNoorWords() {
+    var box = $('noorWords');
+    var lesson = noorLesson();
+    if (!box || !lesson) return;
+    box.innerHTML = '';
+    (lesson.words || []).forEach(function (w) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'noor-chip' + (noorPicked.indexOf(w) > -1 ? ' is-on' : '');
+      b.textContent = w;
+      b.addEventListener('click', function () {
+        var i = noorPicked.indexOf(w);
+        if (i > -1) noorPicked.splice(i, 1);
+        else noorPicked.push(w);
+        b.classList.toggle('is-on');
+        updateNoorButton();
+      });
+      box.appendChild(b);
+    });
+    updateNoorButton();
+  }
+
+  function updateNoorButton() {
+    var btn = $('btnInsertNoor');
+    if (!btn) return;
+    var lesson = noorLesson();
+    var n = noorPicked.length;
+    if (!n) btn.textContent = 'أضف الدرس كله (' + ((lesson && lesson.words.length) || 0) + ')';
+    else btn.textContent = 'أضف المختار (' + n + ')';
+  }
+
+  function insertNoor() {
+    var lesson = noorLesson();
+    if (!lesson) return;
+    var words = noorPicked.length ? lesson.words.filter(function (w) { return noorPicked.indexOf(w) > -1; }) : lesson.words.slice();
+    if (!words.length) return;
+    var c = centerWorld();
+    var size = L.Render.size();
+    var wide = size.w < 720;
+    var w = wide ? 330 : 680;
+    var o = {
+      type: 'lesson',
+      title: lesson.title,
+      page: lesson.page,
+      words: words,
+      x: 0,
+      y: 0,
+      w: w,
+      size: wide ? 24 : 32
+    };
+    // نوسّط البلوك ونخليه جوه الشاشة
+    var bd = L.Render.bounds(o);
+    var tl = L.Render.toWorld(0, 0);
+    var br = L.Render.toWorld(L.Render.size().w, L.Render.size().h);
+    var mg = 16;
+    // على الموبايل شريط الأدوات بيغطي آخر الشاشة — نحسب الجزء الظاهر بس
+    var railEl = document.querySelector('.rail');
+    var stageEl = document.getElementById('stage');
+    if (railEl && stageEl) {
+      var rc = railEl.getBoundingClientRect();
+      var sc = stageEl.getBoundingClientRect();
+      if (rc.height && rc.top > sc.top + sc.height * 0.35) {
+        var railTop = L.Render.toWorld(0, rc.top - sc.top).y;
+        if (railTop > tl.y + 120) br.y = Math.min(br.y, railTop - 6);
+      }
+    }
+    // لو الدرس أطول من المساحة، نصغّر الخط لحد ما يدخل
+    var guard = 0;
+    while (o.size > 18 && bd.h > (br.y - tl.y - mg * 2) && guard++ < 12) {
+      o.size -= 2;
+      o._m = null;
+      bd = L.Render.bounds(o);
+    }
+    o.x = Math.max(tl.x + mg, Math.min(c.x - bd.w / 2, br.x - bd.w - mg));
+    o.y = Math.max(tl.y + mg, Math.min(c.y - bd.h / 2, br.y - bd.h - mg));
+    noorPicked = [];
+    closePanels();
+    insertObject(o);
+    UI.toast('نزل: ' + lesson.title);
+  }
+
   function insertStamp(text) {
     var c = centerWorld();
     var size = L.Render.size();
@@ -465,7 +595,7 @@ window.Lawh = window.Lawh || {};
 
   /* ---------- اللوحات ---------- */
   function closePanels() {
-    ['quran', 'image', 'card', 'stamps', 'menu'].forEach(function (k) {
+    ['quran', 'image', 'card', 'noor', 'stamps', 'menu'].forEach(function (k) {
       $('panel-' + k).hidden = true;
     });
     document.querySelectorAll('[data-panel]').forEach(function (b) { b.classList.remove('is-active'); });
@@ -659,9 +789,11 @@ window.Lawh = window.Lawh || {};
     });
 
     // الأختام
-    document.querySelectorAll('[data-stamp]').forEach(function (b) {
-      b.addEventListener('click', function () { insertStamp(b.dataset.stamp); });
-    });
+    renderStamps();
+
+    // نور البيان
+    renderNoor();
+    if ($('btnInsertNoor')) $('btnInsertNoor').addEventListener('click', insertNoor);
 
     // تراجع / إعادة
     $('btnUndo').addEventListener('click', function () {

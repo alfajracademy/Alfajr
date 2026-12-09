@@ -240,6 +240,9 @@ window.Lawh = window.Lawh || {};
         ob.w = nw;
         if (org.h) ob.h = nw * ratio;
         if (ob.type === 'card') { ob.h = Math.max(60, nw * ratio); ob.w = nw; }
+      } else if (ob.type === 'lesson') {
+        ob.w = Math.max(240, org.w + ddx * 1.2);
+        ob._m = null;
       } else if (ob.type === 'text' || ob.type === 'stamp') {
         ob.size = Math.max(12, (org.size || 24) + ddx * 0.6);
       }
