@@ -8,6 +8,11 @@ window.Lawh = window.Lawh || {};
   var images = {};       // src -> HTMLImageElement
   var FONT_UI = "'Tajawal', system-ui, sans-serif";
   var FONT_QURAN = "'Amiri Quran', 'Tajawal', serif";
+  /* عناوين الكانفس بـTajawal: Reem Kufi ح/ع/غ/خ الوسطية فيها ملتبسة على لوح تعليمي،
+     فهي للشعار والواجهة بس. مفيش مسافة حروف زيادة عشان الحروف المتصلة تفضل موصولة. */
+  var FONT_HEAD = "'Tajawal', system-ui, sans-serif";
+  var HEAD_SCALE = 1.12;
+  function headFs(base) { return Math.max(9, Math.round(base * HEAD_SCALE)); }
 
   function ensureImage(src, onReady) {
     var cached = images[src];
@@ -176,14 +181,15 @@ window.Lawh = window.Lawh || {};
     roundRect(ctx, o.x + o.w - 6, o.y + 12, 4, m.h - 24, 2);
     ctx.fill();
     ctx.fillStyle = '#0b4a33';
-    ctx.font = '700 ' + Math.round((o.size || 30) * 0.72) + 'px ' + "'Reem Kufi', " + FONT_UI;
+    var tFs = headFs((o.size || 30) * 0.72);
+    ctx.font = '700 ' + tFs + 'px ' + FONT_HEAD;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.direction = 'rtl';
     ctx.fillText(o.title || '', o.x + (o.w - m.pad) / 2, o.y + m.headH * 0.5);
     if (o.page) {
       ctx.fillStyle = 'rgba(11,74,51,0.45)';
-      ctx.font = Math.round((o.size || 30) * 0.5) + 'px ' + "'Reem Kufi', " + FONT_UI;
+      ctx.font = '500 ' + Math.round((o.size || 30) * 0.5) + 'px ' + FONT_UI;
       ctx.textAlign = 'right';
       ctx.fillText('ص ' + arNum(o.page), o.x + m.pad + (o.size || 30) * 1.2, o.y + m.headH * 0.5);
       ctx.textAlign = 'center';
@@ -273,14 +279,15 @@ window.Lawh = window.Lawh || {};
     roundRect(ctx, o.x + o.w - 6, o.y + 12, 4, m.h - 24, 2);
     ctx.fill();
     ctx.fillStyle = '#0b4a33';
-    ctx.font = '700 ' + Math.round(size * 0.7) + 'px ' + "'Reem Kufi', " + FONT_UI;
+    var tFsT = headFs(size * 0.7);
+    ctx.font = '700 ' + tFsT + 'px ' + FONT_HEAD;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.direction = 'rtl';
     ctx.fillText(o.title || '', o.x + (o.w - m.pad) / 2, o.y + m.headH * 0.5);
     if (o.page) {
       ctx.fillStyle = 'rgba(11,74,51,0.45)';
-      ctx.font = Math.round(size * 0.5) + 'px ' + "'Reem Kufi', " + FONT_UI;
+      ctx.font = '500 ' + Math.round(size * 0.5) + 'px ' + FONT_UI;
       ctx.textAlign = 'right';
       ctx.fillText('ص ' + arNum(o.page), left + size * 1.2, o.y + m.headH * 0.5);
     }
@@ -290,13 +297,13 @@ window.Lawh = window.Lawh || {};
     ctx.moveTo(left, o.y + m.headH * 0.82);
     ctx.lineTo(right, o.y + m.headH * 0.82);
     ctx.stroke();
-    var labFs = Math.max(7, Math.round(size * 0.42));
+    var labFs = Math.max(8, Math.round(size * 0.46));
     for (var g = 0; g < m.groups; g++) {
       var gRight = right - m.groupW * g;
       var gTop = o.y + m.headH;
       var gBot = gTop + m.labH + m.rowsPerGroup * m.rowH;
       ctx.fillStyle = 'rgba(11,74,51,0.5)';
-      ctx.font = '600 ' + labFs + 'px ' + "'Reem Kufi', " + FONT_UI;
+      ctx.font = '600 ' + labFs + 'px ' + FONT_UI;
       ctx.textAlign = 'center';
       (o.cols || []).forEach(function (lab, ci) {
         ctx.fillText(lab, gRight - m.colW * ci - m.colW / 2, gTop + m.labH * 0.55);
@@ -328,7 +335,7 @@ window.Lawh = window.Lawh || {};
     var baseY = o.y + m.headH + m.labH + m.rowsPerGroup * m.rowH;
     if (m.hamzaH) {
       ctx.fillStyle = 'rgba(11,74,51,0.5)';
-      ctx.font = '600 ' + labFs + 'px ' + "'Reem Kufi', " + FONT_UI;
+      ctx.font = '600 ' + labFs + 'px ' + FONT_UI;
       ctx.textAlign = 'right';
       ctx.fillText('الهمزة', right, baseY + m.hamzaH * 0.5);
       ctx.fillStyle = '#10231b';
@@ -536,7 +543,7 @@ window.Lawh = window.Lawh || {};
     var st = playState(o);
     var label = st === 'playing' ? 'إيقاف' : (st === 'loading' ? 'تجهيز' : 'تلاوة');
     ctx.save();
-    ctx.font = '700 ' + fs + 'px ' + "'Reem Kufi', " + FONT_UI;
+    ctx.font = '700 ' + fs + 'px ' + FONT_UI;
     var tw = ctx.measureText(label).width;
     ctx.restore();
     var r = fs * 0.82;
@@ -584,7 +591,7 @@ window.Lawh = window.Lawh || {};
       ctx.fill();
     }
     // النص
-    ctx.font = '700 ' + bb.fs + 'px ' + "'Reem Kufi', " + FONT_UI;
+    ctx.font = '700 ' + bb.fs + 'px ' + FONT_UI;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     ctx.direction = 'rtl';
@@ -598,7 +605,7 @@ window.Lawh = window.Lawh || {};
         var label = 'آية ' + arabicNum(n);
         var fs2 = bb.fs;
         ctx.save();
-        ctx.font = '700 ' + fs2 + 'px ' + "'Reem Kufi', " + FONT_UI;
+        ctx.font = '700 ' + fs2 + 'px ' + FONT_UI;
         var tw2 = ctx.measureText(label).width;
         var px = bb.x + bb.w + fs2 * 0.6;
         var pw = tw2 + fs2 * 1.6;
@@ -695,7 +702,8 @@ window.Lawh = window.Lawh || {};
 
     // عنوان البلوك
     ctx.fillStyle = '#0b4a33';
-    ctx.font = '700 ' + Math.round(o.size * 0.62) + 'px ' + "'Reem Kufi', " + FONT_UI;
+    var tFs3 = headFs(o.size * 0.62);
+    ctx.font = '700 ' + tFs3 + 'px ' + FONT_HEAD;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.direction = 'rtl';
@@ -767,7 +775,7 @@ window.Lawh = window.Lawh || {};
   function stampFont(o) {
     return LATIN_RE.test(o.text || '')
       ? "'Tajawal',system-ui,-apple-system,'Segoe UI',sans-serif"
-      : "'Reem Kufi', " + FONT_UI;
+      : FONT_UI;
   }
 
   function drawStamp(ctx, o) {
