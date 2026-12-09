@@ -137,6 +137,7 @@
     Live.ctx.setTransform(1, 0, 0, 1, 0, 0);
     Live.ctx.clearRect(0, 0, Live.canvas.width, Live.canvas.height);
     Live.ctx.setTransform(dpr * v.scale, 0, 0, dpr * v.scale, dpr * v.tx, dpr * v.ty);
+    Live.ctx.globalAlpha = 1;
     var k;
     for (k in Live.remote) strokePath(Live.ctx, Live.remote[k]);
     for (k = 0; k < Live.own.length; k++) strokePath(Live.ctx, Live.own[k]);
@@ -184,7 +185,7 @@
       toast('اللوح كبير أوي على المشاركة — الطلبة هيشوفوا الرسم بس', 5000);
       return;
     }
-    d.set(d.ref(Live.db, path('board')), objs).catch(function () {});
+    d.set(d.ref(Live.db, path('control/board')), objs).catch(function () {});
   }
 
   function syncView() {
@@ -235,6 +236,13 @@
       Live.paused = !!c.paused;
       if (Live.role === 'teacher') renderTeacher();
       else renderStudentStatus();
+      if (Live.role === 'student' && c.board) {
+        var json = JSON.stringify(c.board);
+        if (json !== Live.boardJson) {
+          Live.boardJson = json;
+          applyBoard(c.board);
+        }
+      }
       if (Live.role === 'student' && c.view) {
         var v = L.State.view();
         if (Math.abs(v.scale - c.view.scale) > 0.001 ||
@@ -245,19 +253,19 @@
       }
     }));
 
-    if (Live.role === 'student') {
-      Live.unsubs.push(d.onValue(d.ref(db, path('board')), function (snap) {
-        var val = snap.val();
-        var list = [];
-        if (val) {
-          Object.keys(val).sort(function (a, b) { return (+a) - (+b); }).forEach(function (k) {
-            list.push(val[k]);
-          });
-        }
-        L.State.doc.objects = list;
-        L.Render.redraw();
-      }));
+    /* اللوح بييجي مع control (control قراءته للأعضاء وكتابته للأستاذ بس) */
+  }
+
+  function applyBoard(val) {
+    if (!L.State.doc.pages || !L.State.doc.pages[0]) return;
+    var list = [];
+    if (val) {
+      Object.keys(val).sort(function (a, b) { return (+a) - (+b); }).forEach(function (k) {
+        list.push(val[k]);
+      });
     }
+    L.State.doc.pages[0].objects = list;
+    L.Render.redraw();
   }
 
   /* ---------- الأستاذ ---------- */
@@ -335,6 +343,7 @@
     Live.own = [];
     Live.paused = false;
     Live.drag = null;
+    Live.boardJson = null;
     document.body.classList.remove('is-live', 'is-live-student');
     if (wasStudent && Live.backup) {
       L.State.doc = Live.backup.doc;
@@ -368,8 +377,12 @@
       });
     }).then(function () {
       Live.role = 'student';
-      Live.backup = { doc: L.State.doc, persist: L.Persist };
-      L.State.doc = { objects: [], view: { scale: 1, tx: 0, ty: 0 } };
+      Live.boardJson = null;
+      Live.backup = {
+        doc: JSON.parse(JSON.stringify(L.State.doc)),
+        persist: L.Persist
+      };
+      L.State.doc = { pages: [{ objects: [] }], current: 0, view: { scale: 1, tx: 0, ty: 0 } };
       L.Persist = { schedule: function () {}, saveNow: function () {} };
       L.State.tool = 'pen';
       if (L.UI && L.UI.syncTools) L.UI.syncTools();
@@ -448,6 +461,7 @@
   }
 
   function renderTeacherUI() {
+    badge();
     var on = Live.role === 'teacher';
     var startBtn = $('liveStart');
     var box = $('liveTeacherOn');
@@ -466,6 +480,7 @@
   function renderTeacher() { renderTeacherUI(); }
 
   function renderStudentStatus() {
+    badge();
     var el = $('liveStudentMsg');
     if (!el) return;
     if (Live.role !== 'student') {
