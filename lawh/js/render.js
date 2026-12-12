@@ -143,7 +143,11 @@ window.Lawh = window.Lawh || {};
     var headH = Math.round(size * 2.7);
     var gap = Math.round(size * 0.55);
     var inner = Math.max(80, o.w - pad * 2);
-    var cols = Math.max(1, Math.min(o.maxCols || 5, Math.floor(inner / (size * 3.2))));
+    // الشاشة الضيقة بتحافظ على أعمدة الصفحة المطبوعة (الصف هو وحدة الصفحة)،
+    // والكروت هي اللي بتصغر؛ الشاشة الواسعة زي ما هي.
+    var cols = (o.w < 480)
+      ? Math.max(1, Math.min(o.maxCols || 5, words.length || 1))
+      : Math.max(1, Math.min(o.maxCols || 5, Math.floor(inner / (size * 3.2))));
     var cellW = (inner - gap * (cols - 1)) / cols;
     var rowH = Math.round(size * 2.1);
     ctx.save();
@@ -184,14 +188,26 @@ window.Lawh = window.Lawh || {};
     ctx.fill();
     ctx.fillStyle = '#0b4a33';
     var tFs = headFs((o.size || 30) * 0.72);
+    // رقم الصفحة قاعد على الشمال — العنوان لازم يقف قبله ما يتلاقوش (شاشة ضيقة)
+    var labFs0 = Math.round((o.size || 30) * 0.5);
+    var labW = 0;
+    if (o.page) {
+      ctx.font = '500 ' + labFs0 + 'px ' + FONT_UI;
+      labW = ctx.measureText('ص ' + arNum(o.page)).width;
+    }
+    var titleAvail = o.w - m.pad * 2 - (labW + (o.size || 30) * 1.1) * 2;
     ctx.font = '700 ' + tFs + 'px ' + FONT_HEAD;
+    while (tFs > 9 && ctx.measureText(o.title || '').width > titleAvail) {
+      tFs -= 1;
+      ctx.font = '700 ' + tFs + 'px ' + FONT_HEAD;
+    }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.direction = 'rtl';
     ctx.fillText(o.title || '', o.x + (o.w - m.pad) / 2, o.y + m.headH * 0.5);
     if (o.page) {
       ctx.fillStyle = 'rgba(11,74,51,0.45)';
-      ctx.font = '500 ' + Math.round((o.size || 30) * 0.5) + 'px ' + FONT_UI;
+      ctx.font = '500 ' + labFs0 + 'px ' + FONT_UI;
       ctx.textAlign = 'right';
       ctx.fillText('ص ' + arNum(o.page), o.x + m.pad + (o.size || 30) * 1.2, o.y + m.headH * 0.5);
       ctx.textAlign = 'center';
